@@ -5,6 +5,12 @@ classical parts: depth perception, antipodal grasp sampling, damped
 least-squares IK and joint position control. The full plan is in
 [docs/PROPOSAL.md](docs/PROPOSAL.md). This README covers **milestone 1**.
 
+![Panda picking a tall box from four objects](docs/media/clutter_success.gif)
+
+The dots are the point cloud the robot sees (one colour per detected object),
+the yellow lines are candidate grasps, and the green pads are the grasp it
+chose.
+
 ## Milestone 1: what is built
 
 | Stage | Implementation | File |
@@ -32,6 +38,27 @@ pregrasp, approach and lift among the top 25 grasps), `collision` (unplanned
 contact, or the target pushed more than 1.5 cm before closing, then failure),
 `slip` (never secured, or lost while lifting) and `drop` (lost during the hold).
 
+## What it looks like
+
+Each clip shows the planner's view while the camera orbits, then the pick in
+real time. Every clip is reproducible: `scripts/make_readme_gifs.py` records
+them all and checks that each still ends the way its caption says.
+
+| One camera: no grasp | Three cameras: success |
+|---|---|
+| ![single view](docs/media/single_view_no_grasp.gif) | ![three views](docs/media/clutter_success.gif) |
+| The same scene. From one side the back faces are never seen (bare in the orbit), so there is no opposing contact to pinch. | With views from the front and both sides, every object has antipodal grasps. |
+
+| Flat box, 2 cameras: no grasp | Flat box, 3 cameras: success |
+|---|---|
+| ![flat box 2 cameras](docs/media/flat_box_2_cameras.gif) | ![flat box 3 cameras](docs/media/flat_box_3_cameras.gif) |
+| Same seed, no depth noise. The two views miss one long face. | The third camera sees it. |
+
+| Hand width limit | Pose error: slip | Pose error: collision |
+|---|---|---|
+| ![tuna can](docs/media/tuna_can_width_limit.gif) | ![slip](docs/media/pose_error_slip.gif) | ![collision](docs/media/pose_error_collision.gif) |
+| The 7 cm tuna can is wider than the 7 cm the sampler allows, so no grasp is found even with three views. | The grasp is executed 1 cm off target: one finger lands on the rim and tips the can, which is pinched at an angle and slides out during the lift. | Executed 2 cm off: the hand bumps the ball before closing. |
+
 ## Running it
 
 ```powershell
@@ -40,6 +67,51 @@ python -m venv .venv
 .venv\Scripts\python -m pytest
 .venv\Scripts\python scripts\run_baseline.py --trials 50
 ```
+
+### Watching it
+
+```powershell
+.venv\Scripts\python scripts\watch.py
+```
+
+This opens the MuJoCo viewer once the robot has looked and planned (a few
+seconds). It shows what the planner saw: the point cloud as dots (one colour
+per detected object, grey for the table), the top candidate grasps as yellow
+lines, and the chosen grasp as green finger pads with its approach line. After
+a short pause the pick plays in real time, and the result appears in the
+corner and in the terminal.
+
+| Option | Effect |
+|---|---|
+| `--seeds 0 1 2 3` | several trials in a row (seed = scene layout) |
+| `--objects 1` | objects on the table (default 4) |
+| `--cameras 1` | 1, 2 or 3 cameras; with 1 you can see the cloud only covers one side, so no grasp is found |
+| `--no-noise` | turn off the depth noise |
+| `--pose-noise 0.01` | offset the executed grasp by 1 cm |
+| `--speed 0.5` | slow motion |
+
+In the window, 1 toggles the cloud, 2 toggles the grasp overlays and 3 skips
+to the next trial. The usual MuJoCo mouse controls work: drag to orbit,
+right-drag to pan, scroll to zoom. The last trial stays open until you close
+the window.
+
+### Recording clips
+
+```powershell
+.venv\Scripts\python scripts\record.py --seed 0 --out clips\seed0.gif
+```
+
+This records a trial to a GIF without opening a window. It takes the same
+scene options as `watch.py`, plus camera options: `--azimuth`, `--elevation`,
+`--distance`, `--width`, `--height`, `--fps` and `--no-cloud`. To save what you
+are watching live, add `--record clip.gif` to `watch.py`; with several seeds
+it writes one GIF per seed.
+
+To add a clip to the README gallery, add a `Scenario` to
+[make_readme_gifs.py](scripts/make_readme_gifs.py) with the outcome it should
+show, then run it. Clips go to `docs/media/`.
+
+### Experiments
 
 The baseline writes `results/baseline.csv` (one row per trial) and
 `results/baseline.md` (the tables below). `--summarise-only` rebuilds the
@@ -120,4 +192,3 @@ are drawn at random per seed.
   this grid.
 - 8-object clutter, YCB objects, motion planning and impedance control belong
   to later milestones (see the proposal).
-- No video clip yet.
