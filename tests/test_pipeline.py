@@ -135,3 +135,19 @@ def test_single_view_perception_runs():
         cams.close()
     res = perceive(Cloud(pts, view, lab), rng)
     assert len(res.clusters) == 2
+
+
+def test_recorder_writes_gif(tmp_path):
+    from PIL import Image
+
+    from ik_grasp_sim.recording import Recorder
+
+    rec = Recorder(width=160, height=120, fps=8, caption="test", plan_seconds=0.5, result_seconds=0.5)
+    r = run_trial(0, TrialConfig(n_objects=1, n_cameras=3), rec.hooks())
+    rec.finish(r)
+    path = tmp_path / "clip.gif"
+    rec.save(str(path))
+    with Image.open(path) as im:
+        assert im.size == (160, 120)
+        # plan (4) + about 6.2 s of motion at 8 fps + result (4)
+        assert im.n_frames > 50

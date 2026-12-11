@@ -3,7 +3,7 @@ name = "ik-grasp-sim"
 version = "0.1.0"
 description = "RGB-D pick-and-place with a simulated Franka Panda: classical perception, grasping, IK and control"
 requires-python = ">=3.10"
-dependencies = ["mujoco>=3.2", "numpy>=1.26", "scipy>=1.11"]
+dependencies = ["mujoco>=3.2", "numpy>=1.26", "scipy>=1.11", "pillow>=10.1"]
 
 [tool.setuptools]
 packages = ["ik_grasp_sim"]
