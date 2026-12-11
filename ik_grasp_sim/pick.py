@@ -19,6 +19,7 @@ Outcome labels (one per trial):
 
 import time
 from dataclasses import asdict, dataclass
+from typing import Callable
 
 import mujoco
 import numpy as np
@@ -67,6 +68,20 @@ class TrialResult:
     t_grasp: float = 0.0
     t_ik: float = 0.0
     t_execute: float = 0.0
+
+
+@dataclass
+class TrialHooks:
+    """Optional callbacks so a viewer can follow a trial (see scripts/watch.py).
+
+    on_plan(scene, perception, grasps, chosen) runs once planning is over, with
+    chosen = None when no grasp could be planned. on_phase(name) runs as each
+    motion phase starts, and on_step() after every physics step.
+    """
+
+    on_plan: Callable | None = None
+    on_phase: Callable | None = None
+    on_step: Callable | None = None
 
 
 def min_jerk(t):
@@ -141,8 +156,9 @@ def plan_pick(scene: Scene, grasp: Grasp, ik: IKSolver, rng, n_approach=6):
 
 
 class Executor:
-    def __init__(self, scene: Scene):
+    def __init__(self, scene: Scene, on_step=None):
         self.sc = scene
+        self.on_step = on_step
         self.m, self.d = scene.model, scene.data
         self.dt = self.m.opt.timestep
         self.table = self.m.geom("table").id
@@ -180,6 +196,8 @@ class Executor:
             self.d.ctrl[:7] = q
             self.d.ctrl[7] = gripper
             mujoco.mj_step(self.m, self.d)
+            if self.on_step:
+                self.on_step()
             if watch:
                 watch()
 
@@ -188,7 +206,17 @@ class Executor:
         self.move([q, q], duration, gripper)
 
 
-def run_trial(seed: int, cfg: TrialConfig) -> TrialResult:
+def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> TrialResult:
+    hooks = hooks or TrialHooks()
+
+    def planned(perc, grasps, chosen):
+        if hooks.on_plan:
+            hooks.on_plan(sc, perc, grasps, chosen)
+
+    def phase(name):
+        if hooks.on_phase:
+            hooks.on_phase(name)
+
     rng = np.random.default_rng(seed + 1_000_003)
     sc = make_scene(cfg.n_objects, seed, object_names=cfg.object_names)
     res = TrialResult(seed, cfg.n_objects, cfg.n_cameras, cfg.depth_noise, cfg.pose_noise, "")
@@ -209,6 +237,7 @@ def run_trial(seed: int, cfg: TrialConfig) -> TrialResult:
     res.n_objects_segmented = len({o for o in owners if o is not None})
     if not perc.clusters:
         res.outcome = "perception_miss"
+        planned(perc, [], None)
         return res
 
     t0 = time.perf_counter()
@@ -217,6 +246,7 @@ def run_trial(seed: int, cfg: TrialConfig) -> TrialResult:
     res.n_grasps = len(grasps)
     if not grasps:
         res.outcome = "no_grasp"
+        planned(perc, grasps, None)
         return res
 
     t0 = time.perf_counter()
@@ -234,8 +264,10 @@ def run_trial(seed: int, cfg: TrialConfig) -> TrialResult:
     res.t_ik = time.perf_counter() - t0
     if plan is None:
         res.outcome = "no_ik"
+        planned(perc, grasps, None)
         return res
 
+    planned(perc, grasps, chosen)
     res.grasp_score = chosen.score
     res.grasp_width = chosen.width
     res.grasp_tilt_deg = float(np.degrees(np.arccos(np.clip(-chosen.rot[2, 2], -1, 1))))
@@ -245,7 +277,7 @@ def run_trial(seed: int, cfg: TrialConfig) -> TrialResult:
     tgt_start = sc.obj_pos(tgt) if tgt is not None else None
 
     t0 = time.perf_counter()
-    ex = Executor(sc)
+    ex = Executor(sc, hooks.on_step)
     collided = [False]
 
     def watch_approach():
@@ -256,9 +288,13 @@ def run_trial(seed: int, cfg: TrialConfig) -> TrialResult:
 
     path, lift = plan
     z0 = [sc.obj_pos(i)[2] for i in range(len(sc.objects))]
+    phase("move to pregrasp")
     ex.move([HOME_Q, path[0]], 2.0, FINGER_MAX, watch_approach)
+    phase("approach")
     ex.move(path, 1.2, FINGER_MAX, watch_approach)
+    phase("close gripper")
     ex.hold(0.8, 0.0)
+    phase("lift")
     ex.move(lift, 1.2, 0.0)
 
     def held():
@@ -268,6 +304,7 @@ def run_trial(seed: int, cfg: TrialConfig) -> TrialResult:
         return None
 
     held_after_lift = held()
+    phase("hold")
     ex.hold(1.0, 0.0)
     held_after_hold = held()
     res.t_execute = time.perf_counter() - t0
