@@ -55,41 +55,17 @@ The YCB data is not in the repository (`data/` is gitignored). Rebuild it with
 decomposition). Without it, the YCB tests skip and the primitive experiments
 run as before.
 
-## What it looks like
+## Highlights
 
-Each clip shows the planner's view while the camera orbits, then the pick in
-real time. Every clip is reproducible: `scripts/make_readme_gifs.py` records
-them all and checks that each still ends the way its caption says.
-
-| One camera: no grasp | Three cameras: success |
-|---|---|
-| ![single view](docs/media/single_view_no_grasp.gif) | ![three views](docs/media/clutter_success.gif) |
-| The same scene. From one side the back faces are never seen (bare in the orbit), so there is no opposing contact to pinch. | With views from the front and both sides, every object has antipodal grasps. |
-
-| Flat box, 2 cameras: no grasp | Flat box, 3 cameras: success |
-|---|---|
-| ![flat box 2 cameras](docs/media/flat_box_2_cameras.gif) | ![flat box 3 cameras](docs/media/flat_box_3_cameras.gif) |
-| Same seed, no depth noise. The two views miss one long face. | The third camera sees it. |
-
-| Hand width limit | Pose error: slip | Pose error: collision |
+| Piled objects, convex segmentation | YCB pile | Clearing the table |
 |---|---|---|
-| ![tuna can](docs/media/tuna_can_width_limit.gif) | ![slip](docs/media/pose_error_slip.gif) | ![collision](docs/media/pose_error_collision.gif) |
-| The 7 cm tuna can is wider than the 7 cm the sampler allows, so no grasp is found even with three views. | The grasp is executed 1 cm off target: one finger lands on the rim and tips the can, which is pinched at an angle and slides out during the lift. | Executed 2 cm off: the hand bumps the ball before closing. |
+| ![pile convex](docs/media/pile_convex_split.gif) | ![YCB pile](docs/media/ycb_pile_8.gif) | ![clearing the table](docs/media/clear_table_3.gif) |
+| Cutting at inward creases separates touching objects, so the robot can pick one from the pile. | Scanned YCB objects in a pile; the robot lifts the pudding box. | Three objects picked one after another, sensing the scene again after each. |
 
-| Pile, Euclidean clustering | Same pile, convex segmentation | 8-object pile |
-|---|---|---|
-| ![pile euclidean](docs/media/pile_euclidean_merged.gif) | ![pile convex](docs/media/pile_convex_split.gif) | ![8-object pile](docs/media/pile_8_objects.gif) |
-| Four touching objects become one segment (one colour), and no antipodal pair on it is graspable. | Cutting at inward creases separates the pile (5 segments for 4 objects), and the robot picks one. | Convex segmentation on 8 objects; the robot takes the can off the top. |
+Every clip is reproducible: `scripts/make_readme_gifs.py` records them and
+checks that each still ends the way its caption says. More clips, including
+the failure cases, are in [docs/media](docs/media).
 
-| YCB pile, 8 objects | YCB pile, Euclidean clustering | YCB marker |
-|---|---|---|
-| ![YCB pile](docs/media/ycb_pile_8.gif) | ![YCB pile euclidean](docs/media/ycb_pile_euclidean_fail.gif) | ![YCB marker](docs/media/ycb_marker_too_thin.gif) |
-| Scanned objects in a pile; the robot lifts the pudding box. | A merged blob again leaves no graspable pair. | The marker lies 19 mm high. The sampler finds no grasp, in any of its 20 scenes. |
-
-| Clearing the table (`--clear`) |
-|---|
-| ![clearing the table](docs/media/clear_table_3.gif) |
-| Three objects, picked one after another: each is carried off to a bin beside the table (out of view) and the scene is sensed again. |
 
 ## Running it
 
