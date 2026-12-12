@@ -9,6 +9,7 @@ time. The outcome appears in the top-left corner and in the terminal.
     python scripts/watch.py                       # seed 0, 4 objects, 3 cameras
     python scripts/watch.py --seeds 0 1 2 3       # several trials in a row
     python scripts/watch.py --cameras 1           # see why one view fails
+    python scripts/watch.py --clear --objects 6   # keep picking until the table is clear
     python scripts/watch.py --speed 0.5           # slow motion
     python scripts/watch.py --record clip.gif     # also save a GIF of the trial
 
@@ -31,7 +32,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
 from ik_grasp_sim.overlay import Overlay, build_overlay, draw  # noqa: E402
-from ik_grasp_sim.pick import TrialConfig, TrialHooks, run_trial  # noqa: E402
+from ik_grasp_sim.pick import TrialConfig, TrialHooks, run_clearing, run_trial  # noqa: E402
 from ik_grasp_sim.recording import chain_hooks  # noqa: E402
 from ik_grasp_sim.scene import WORKSPACE_CENTER  # noqa: E402
 from record import add_view_args, caption_for, recorder_from_args  # noqa: E402
@@ -128,13 +129,13 @@ class Watcher:
                 self.viewer.cam.distance = 1.6
                 self.viewer.cam.azimuth = 150
                 self.viewer.cam.elevation = -28
-        n_obj = len(sc.objects)
+        n_obj = len(sc.objects) - len(sc.removed)
         self.status = (
-            f"saw {len(perc.clusters)} object(s) of {n_obj}, {len(grasps)} grasp candidates"
+            f"{len(perc.clusters)} segment(s) for {n_obj} object(s), {len(grasps)} grasp candidates"
             + ("" if chosen is not None else "  ->  nothing to execute")
         )
         self.t_wall, self.t_sim, self.steps = time.perf_counter(), 0.0, 0
-        self.wait(self.pause if chosen is not None else 0.0)
+        self.wait((self.pause if not sc.removed else min(self.pause, 1.0)) if chosen is not None else 0.0)
         self.t_wall = time.perf_counter()
 
     def on_phase(self, name):
@@ -163,6 +164,15 @@ def main():
     ap.add_argument("--cameras", type=int, default=3, choices=[1, 2, 3])
     ap.add_argument("--no-noise", action="store_true", help="turn off the D435-like depth noise")
     ap.add_argument("--pose-noise", type=float, default=0.0, help="grasp position error in metres")
+    ap.add_argument("--object-set", default="primitive",
+                    choices=["primitive", "ycb", "ycb_seen", "ycb_heldout"],
+                    help="where random objects come from (ycb needs: python -I scripts/prepare_ycb.py)")
+    ap.add_argument("--layout", default="spread", choices=["spread", "pile"],
+                    help="spread: objects apart and upright; pile: dropped into a touching heap")
+    ap.add_argument("--segmenter", default=None, choices=["euclidean", "convex"],
+                    help="default: euclidean for spread, convex for pile")
+    ap.add_argument("--clear", action="store_true",
+                    help="keep picking, carrying each object to a bin, until the table is clear or no grasp is found")
     ap.add_argument("--speed", type=float, default=1.0, help="playback speed (1 = real time)")
     ap.add_argument("--pause", type=float, default=2.5, help="seconds to show the plan before moving")
     ap.add_argument("--linger", type=float, default=None,
@@ -173,12 +183,15 @@ def main():
     args = ap.parse_args()
 
     cfg = TrialConfig(n_objects=args.objects, n_cameras=args.cameras,
-                      depth_noise=not args.no_noise, pose_noise=args.pose_noise)
+                      depth_noise=not args.no_noise, pose_noise=args.pose_noise,
+                      layout=args.layout,
+                      object_set=args.object_set,
+                      segmenter=args.segmenter or ("convex" if args.layout == "pile" else "euclidean"))
     try:
         for n, seed in enumerate(args.seeds):
             last = n == len(args.seeds) - 1
             w = Watcher(args.speed, args.pause)
-            w.header = f"seed {seed}   {args.objects} obj   {args.cameras} cam   noise {'off' if args.no_noise else 'on'}"
+            w.header = caption_for(seed, cfg)
             print(f"seed {seed}: sensing and planning...", flush=True)
             hooks = TrialHooks(w.on_plan, w.on_phase, w.on_step)
             rec = None
@@ -186,7 +199,7 @@ def main():
                 rec = recorder_from_args(args, caption_for(seed, cfg))
                 hooks = chain_hooks(rec.hooks(), hooks)
             try:
-                r = run_trial(seed, cfg, hooks)
+                r = (run_clearing if args.clear else run_trial)(seed, cfg, hooks)
                 if rec is not None:
                     rec.finish(r)
                     root, ext = os.path.splitext(args.record)
@@ -194,9 +207,15 @@ def main():
                     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
                     rec.save(path, close=False)
                     print(f"seed {seed}: saved {path}", flush=True)
-                target = f" ({r.picked or r.target})" if (r.picked or r.target) else ""
+                if args.clear:
+                    target = f" ({r.stop_reason})" if r.stop_reason != "cleared" else ""
+                    scene = r.scene_objects
+                    print(f"seed {seed}: {r.outcome}{target}; {[a.outcome for a in r.attempts]}  scene: {scene}", flush=True)
+                else:
+                    target = f" ({r.picked or r.target})" if (r.picked or r.target) else ""
+                    scene = r.scene_objects
+                    print(f"seed {seed}: {r.outcome}{target}  scene: {scene}", flush=True)
                 w.status = f"RESULT: {r.outcome}{target}"
-                print(f"seed {seed}: {r.outcome}{target}  scene: {r.scene_objects}", flush=True)
                 linger = args.linger if args.linger is not None else (float("inf") if last else 3.0)
                 w.t_wall, w.t_sim = time.perf_counter(), 0.0
                 if w.viewer is not None:

@@ -27,7 +27,7 @@ import numpy as np
 from .camera import Cameras, DepthNoise, backproject
 from .grasp import APPROACH_DIST, Grasp, sample_grasps
 from .ik import IKSolver
-from .perception import Cloud, perceive
+from .perception import Cloud, perceive, score_segmentation
 from .robot import FINGER_MAX, HOME_Q
 from .scene import CAMERAS, Scene, make_scene
 
@@ -43,6 +43,9 @@ class TrialConfig:
     depth_noise: bool = True
     pose_noise: float = 0.0  # metres, applied to the executed grasp centre
     object_names: tuple | None = None
+    object_set: str = "primitive"  # "primitive", "ycb", "ycb_seen" or "ycb_heldout"
+    layout: str = "spread"  # "spread" or "pile" (see scene.make_scene)
+    segmenter: str = "euclidean"  # "euclidean" or "convex" (see perception.perceive)
 
 
 @dataclass
@@ -53,11 +56,20 @@ class TrialResult:
     depth_noise: bool
     pose_noise: float
     outcome: str
+    layout: str = "spread"
+    segmenter: str = "euclidean"
+    object_set: str = "primitive"
     scene_objects: str = ""  # names of the objects in the scene, "+"-joined
     target: str = ""
     picked: str = ""
     n_clusters: int = 0
     n_objects_segmented: int = 0
+    # Segmentation scored against ground truth (see perception.SegmentationScore).
+    seg_visible: int = 0
+    seg_correct: int = 0
+    seg_merged: int = 0
+    seg_split: int = 0
+    seg_mean_iou: float = float("nan")
     n_grasps: int = 0
     grasp_score: float = float("nan")
     grasp_tilt_deg: float = float("nan")
@@ -169,18 +181,27 @@ class Executor:
             out.append((c.geom1, c.geom2))
         return out
 
-    def pads_touching(self, obj_geom) -> bool:
+    def pads_touching(self, obj: int) -> bool:
+        """Both pads are touching object number `obj` (any of its geoms)."""
         lp, rp = self.sc.finger_pad_ids
-        pairs = {frozenset(p) for p in self.contacts()}
-        return frozenset((lp, obj_geom)) in pairs and frozenset((rp, obj_geom)) in pairs
+        geoms = self.sc.obj_geom_sets[obj]
+        left = right = False
+        for g1, g2 in self.contacts():
+            for pad, other in ((g1, g2), (g2, g1)):
+                if other in geoms:
+                    left |= pad == lp
+                    right |= pad == rp
+        return left and right
 
-    def bad_contact(self, target_geom) -> bool:
+    def bad_contact(self, target: int | None) -> bool:
+        """The robot touches something other than object number `target`."""
         robot = self.sc.robot_geom_ids
+        ok = self.sc.obj_geom_sets[target] if target is not None else set()
         for g1, g2 in self.contacts():
             if (g1 in robot) == (g2 in robot):
                 continue
             other = g2 if g1 in robot else g1
-            if other != target_geom:
+            if other not in ok:
                 return True
         return False
 
@@ -206,8 +227,30 @@ class Executor:
         self.move([q, q], duration, gripper)
 
 
+def _new_result(seed: int, cfg: TrialConfig, sc: Scene) -> TrialResult:
+    res = TrialResult(seed, cfg.n_objects, cfg.n_cameras, cfg.depth_noise, cfg.pose_noise, "",
+                      layout=cfg.layout, segmenter=cfg.segmenter, object_set=cfg.object_set)
+    res.scene_objects = "+".join(o.name for o in sc.objects)
+    return res
+
+
 def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> TrialResult:
+    """One scene, one pick attempt."""
     hooks = hooks or TrialHooks()
+    rng = np.random.default_rng(seed + 1_000_003)
+    sc = make_scene(cfg.n_objects, seed, object_names=cfg.object_names, layout=cfg.layout,
+                    object_set=cfg.object_set)
+    res = _new_result(seed, cfg, sc)
+    pick_attempt(sc, cfg, rng, hooks, res)
+    return res
+
+
+def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: TrialResult) -> int | None:
+    """Sense, plan and execute one pick in an existing scene, filling `res`.
+
+    The arm must be at home with the gripper open. Returns the index of the
+    object held after the lift and hold (the outcome is "success"), else None.
+    """
 
     def planned(perc, grasps, chosen):
         if hooks.on_plan:
@@ -217,11 +260,6 @@ def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> T
         if hooks.on_phase:
             hooks.on_phase(name)
 
-    rng = np.random.default_rng(seed + 1_000_003)
-    sc = make_scene(cfg.n_objects, seed, object_names=cfg.object_names)
-    res = TrialResult(seed, cfg.n_objects, cfg.n_cameras, cfg.depth_noise, cfg.pose_noise, "")
-    res.scene_objects = "+".join(o.name for o in sc.objects)
-
     t0 = time.perf_counter()
     cams = Cameras(sc)
     try:
@@ -230,15 +268,18 @@ def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> T
     finally:
         cams.close()
     raw = Cloud(*[np.concatenate([p[i] for p in parts]) for i in range(3)])
-    perc = perceive(raw, rng)
+    perc = perceive(raw, rng, segmenter=cfg.segmenter)
     res.t_perception = time.perf_counter() - t0
+    seg = score_segmentation(perc, sc.obj_geom_ids)
+    res.seg_visible, res.seg_correct, res.seg_merged = seg.visible, seg.correct, seg.merged
+    res.seg_split, res.seg_mean_iou = seg.split, seg.mean_iou
     res.n_clusters = len(perc.clusters)
     owners = [_cluster_object(sc, c.label) for c in perc.clusters]
     res.n_objects_segmented = len({o for o in owners if o is not None})
     if not perc.clusters:
         res.outcome = "perception_miss"
         planned(perc, [], None)
-        return res
+        return None
 
     t0 = time.perf_counter()
     grasps = sample_grasps(perc, rng)
@@ -247,7 +288,7 @@ def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> T
     if not grasps:
         res.outcome = "no_grasp"
         planned(perc, grasps, None)
-        return res
+        return None
 
     t0 = time.perf_counter()
     ik = IKSolver(sc.model)
@@ -265,7 +306,7 @@ def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> T
     if plan is None:
         res.outcome = "no_ik"
         planned(perc, grasps, None)
-        return res
+        return None
 
     planned(perc, grasps, chosen)
     res.grasp_score = chosen.score
@@ -273,7 +314,6 @@ def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> T
     res.grasp_tilt_deg = float(np.degrees(np.arccos(np.clip(-chosen.rot[2, 2], -1, 1))))
     tgt = owners[chosen.cluster]
     res.target = sc.objects[tgt].name if tgt is not None else ""
-    tgt_geom = sc.obj_geom_ids[tgt] if tgt is not None else -1
     tgt_start = sc.obj_pos(tgt) if tgt is not None else None
 
     t0 = time.perf_counter()
@@ -281,7 +321,7 @@ def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> T
     collided = [False]
 
     def watch_approach():
-        if ex.bad_contact(tgt_geom):
+        if ex.bad_contact(tgt):
             collided[0] = True
         if tgt is not None and np.linalg.norm(sc.obj_pos(tgt) - tgt_start) > 0.015:
             collided[0] = True
@@ -298,8 +338,8 @@ def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> T
     ex.move(lift, 1.2, 0.0)
 
     def held():
-        for i, g in enumerate(sc.obj_geom_ids):
-            if sc.obj_pos(i)[2] - z0[i] >= SUCCESS_HEIGHT and ex.pads_touching(g):
+        for i in range(len(sc.objects)):
+            if sc.obj_pos(i)[2] - z0[i] >= SUCCESS_HEIGHT and ex.pads_touching(i):
                 return i
         return None
 
@@ -320,7 +360,120 @@ def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> T
         res.outcome = "drop"
     else:
         res.outcome = "slip"
-    return res
+    return held_after_hold if res.outcome == "success" else None
+
+
+# ---- Clearing the table: repeat pick, carry to a bin, look again ----------
+
+BIN_POS = np.array([0.35, 0.50, 0.40])  # hand position above a virtual bin beside the workspace
+BIN_ROT = np.array([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]])  # fingers pointing down
+MAX_CONSECUTIVE_FAILURES = 3
+OFF_TABLE_Z = -0.2  # an object below this has fallen off the table
+
+
+@dataclass
+class ClearResult:
+    """What happened over a whole clearing run."""
+
+    seed: int
+    n_objects: int
+    attempts: list  # one TrialResult per pick attempt
+    binned: int = 0  # objects picked and carried to the bin
+    lost: int = 0  # objects knocked off the table
+    left: int = 0  # objects still on the table at the end
+    stop_reason: str = ""  # "cleared", or why the run gave up
+
+    @property
+    def outcome(self) -> str:
+        return "cleared" if self.left == 0 else f"{self.binned}/{self.n_objects} cleared"
+
+    picked = ""
+    target = ""
+
+    @property
+    def scene_objects(self) -> str:
+        return self.attempts[0].scene_objects if self.attempts else ""
+
+
+def _on_table(sc: Scene) -> list[int]:
+    return [i for i in range(len(sc.objects)) if i not in sc.removed and sc.obj_pos(i)[2] > OFF_TABLE_Z]
+
+
+def _park(sc: Scene, i: int):
+    """Move object i far from the workspace and out of the cameras' view (the bin is virtual)."""
+    j = sc.model.joint(f"obj{i}_free")
+    qa, da = j.qposadr[0], j.dofadr[0]
+    sc.data.qpos[qa : qa + 7] = [3.0 + 0.3 * i, 3.0, -0.75 + sc.objects[i].bound_radius + 0.01, 1, 0, 0, 0]
+    sc.data.qvel[da : da + 6] = 0
+    mujoco.mj_forward(sc.model, sc.data)
+    sc.removed.add(i)
+
+
+def run_clearing(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> ClearResult:
+    """Pick objects one after another until the table is clear or picking stops working.
+
+    After each successful pick the hand carries the object over a virtual bin,
+    opens, and the object is parked out of sight. The arm returns home and the
+    scene is sensed again from scratch, so nothing is remembered between picks.
+    Stops when nothing is left, when planning finds nothing to execute
+    (perception_miss / no_grasp / no_ik: the next look would see the same
+    scene), or after MAX_CONSECUTIVE_FAILURES failed executions in a row.
+    """
+    hooks = hooks or TrialHooks()
+    rng = np.random.default_rng(seed + 1_000_003)
+    sc = make_scene(cfg.n_objects, seed, object_names=cfg.object_names, layout=cfg.layout,
+                    object_set=cfg.object_set)
+    ex = Executor(sc, hooks.on_step)
+    ik = IKSolver(sc.model)
+    sol = ik.solve(BIN_POS, BIN_ROT, q_seed=HOME_Q, rng=rng, restarts=4)
+    if not sol.success:
+        raise RuntimeError("no IK solution for the bin pose")
+    q_bin = sol.q
+
+    def phase(name):
+        if hooks.on_phase:
+            hooks.on_phase(name)
+
+    def arm_q():
+        return sc.data.qpos[sc.arm_qpos_adr].copy()
+
+    out = ClearResult(seed, len(sc.objects), [])
+    fails = 0
+    out.stop_reason = "cleared"
+    for _ in range(2 * len(sc.objects) + 2):
+        if not _on_table(sc):
+            break
+        res = _new_result(seed, cfg, sc)
+        held = pick_attempt(sc, cfg, rng, hooks, res)
+        out.attempts.append(res)
+        if res.outcome in ("perception_miss", "no_grasp", "no_ik"):
+            out.stop_reason = res.outcome
+            break
+        if held is not None:
+            fails = 0
+            phase("carry to bin")
+            ex.move([arm_q(), HOME_Q, q_bin], 2.5, 0.0)
+            phase("release")
+            ex.hold(0.25, FINGER_MAX)
+            _park(sc, held)
+            phase("return home")
+            ex.move([q_bin, HOME_Q], 1.8, FINGER_MAX)
+        else:
+            fails += 1
+            if fails >= MAX_CONSECUTIVE_FAILURES:
+                out.stop_reason = f"{fails} failed picks in a row"
+                break
+            phase("return home")
+            ex.move([arm_q(), HOME_Q], 2.0, FINGER_MAX)
+        ex.hold(0.5, FINGER_MAX)
+    else:
+        out.stop_reason = "attempt limit"
+    out.binned = len(sc.removed)
+    out.left = len(_on_table(sc))
+    out.lost = out.n_objects - out.binned - out.left
+    if out.left and out.stop_reason == "cleared":
+        out.stop_reason = "attempt limit"
+    return out
 
 
 def result_row(r: TrialResult) -> dict:

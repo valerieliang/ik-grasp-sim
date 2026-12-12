@@ -99,12 +99,17 @@ class Recorder:
     # Hooks -----------------------------------------------------------------
     def on_plan(self, sc, perc, grasps, chosen):
         self.model, self.data = sc.model, sc.data
-        self.renderer = mujoco.Renderer(sc.model, self.h, self.w)
+        if self.renderer is None:  # a clearing run plans many times in one scene
+            self.renderer = mujoco.Renderer(sc.model, self.h, self.w)
+        again = bool(self.frames)
+        self.show_grasp = True
         self._every = max(1, round(1.0 / (self.fps * sc.model.opt.timestep)))
         self.overlay = build_overlay(perc, grasps, chosen, dot_radius=0.0035)
-        self.status = f"saw {len(perc.clusters)} object(s), {len(grasps)} grasp candidates"
+        self.status = f"{len(perc.clusters)} segment(s), {len(grasps)} grasp candidates"
         if chosen is None:
             seconds, orbit = self.fail_orbit_seconds, 360.0
+        elif again:  # later looks in a clearing run: brief, no orbit
+            seconds, orbit = min(self.plan_seconds, 1.0), 0.0
         else:
             seconds, orbit = self.plan_seconds, self.plan_orbit_deg
         n = max(1, int(seconds * self.fps))
@@ -129,11 +134,11 @@ class Recorder:
             return
         picked = result.picked or result.target
         self.status = f"RESULT: {result.outcome}" + (f" ({picked})" if picked else "")
-        self.status_colour = OK_GREEN if result.outcome == "success" else FAIL_RED
+        self.status_colour = OK_GREEN if result.outcome in ("success", "cleared") else FAIL_RED
         for _ in range(int(self.result_seconds * self.fps)):
             for _ in range(self._every):
                 mujoco.mj_step(self.model, self.data)
-            self._frame(0.0, cloud=result.outcome != "success", grasps=False)
+            self._frame(0.0, cloud=result.outcome not in ("success", "cleared"), grasps=False)
 
     # Rendering -------------------------------------------------------------
     def _frame(self, azimuth_offset, cloud, grasps):
