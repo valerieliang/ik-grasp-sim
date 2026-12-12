@@ -6,20 +6,39 @@
 
 Success rate with 95% Wilson interval. Failure columns count trials.
 
-| objects | cameras | depth noise | pose noise | n | success | perception_miss | no_grasp | no_ik | collision | slip | drop | median s/trial |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | off | 0 mm | 50 | 0% [0, 7] | 0 | 50 | 0 | 0 | 0 | 0 | 0.5 |
-| 1 | 1 | D435-like | 0 mm | 50 | 2% [0, 10] | 0 | 49 | 0 | 0 | 0 | 0 | 0.6 |
-| 1 | 2 | off | 0 mm | 50 | 90% [79, 96] | 0 | 5 | 0 | 0 | 0 | 0 | 1.2 |
-| 1 | 2 | D435-like | 0 mm | 50 | 82% [69, 90] | 0 | 9 | 0 | 0 | 0 | 0 | 1.2 |
-| 1 | 3 | off | 0 mm | 50 | 100% [93, 100] | 0 | 0 | 0 | 0 | 0 | 0 | 2.2 |
-| 1 | 3 | D435-like | 0 mm | 50 | 92% [81, 97] | 0 | 3 | 1 | 0 | 0 | 0 | 1.8 |
-| 4 | 1 | off | 0 mm | 50 | 0% [0, 7] | 0 | 50 | 0 | 0 | 0 | 0 | 0.5 |
-| 4 | 1 | D435-like | 0 mm | 50 | 0% [0, 7] | 0 | 50 | 0 | 0 | 0 | 0 | 0.6 |
-| 4 | 2 | off | 0 mm | 50 | 100% [93, 100] | 0 | 0 | 0 | 0 | 0 | 0 | 2.5 |
-| 4 | 2 | D435-like | 0 mm | 50 | 100% [93, 100] | 0 | 0 | 0 | 0 | 0 | 0 | 2.2 |
-| 4 | 3 | off | 0 mm | 50 | 100% [93, 100] | 0 | 0 | 0 | 0 | 0 | 0 | 6.1 |
-| 4 | 3 | D435-like | 0 mm | 50 | 100% [93, 100] | 0 | 0 | 0 | 0 | 0 | 0 | 5.0 |
+| objects from | layout | segmenter | objects | cameras | depth noise | pose noise | n | success | perception_miss | no_grasp | no_ik | collision | slip | drop | median s/trial |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| primitive | spread | euclidean | 1 | 1 | off | 0 mm | 50 | 0% [0, 7] | 0 | 50 | 0 | 0 | 0 | 0 | 0.6 |
+| primitive | spread | euclidean | 1 | 1 | D435-like | 0 mm | 50 | 2% [0, 10] | 0 | 49 | 0 | 0 | 0 | 0 | 0.6 |
+| primitive | spread | euclidean | 1 | 2 | off | 0 mm | 50 | 90% [79, 96] | 0 | 5 | 0 | 0 | 0 | 0 | 1.3 |
+| primitive | spread | euclidean | 1 | 2 | D435-like | 0 mm | 50 | 82% [69, 90] | 0 | 9 | 0 | 0 | 0 | 0 | 1.1 |
+| primitive | spread | euclidean | 1 | 3 | off | 0 mm | 50 | 100% [93, 100] | 0 | 0 | 0 | 0 | 0 | 0 | 2.2 |
+| primitive | spread | euclidean | 1 | 3 | D435-like | 0 mm | 50 | 92% [81, 97] | 0 | 3 | 1 | 0 | 0 | 0 | 2.0 |
+| primitive | spread | euclidean | 4 | 1 | off | 0 mm | 50 | 0% [0, 7] | 0 | 50 | 0 | 0 | 0 | 0 | 0.6 |
+| primitive | spread | euclidean | 4 | 1 | D435-like | 0 mm | 50 | 0% [0, 7] | 0 | 50 | 0 | 0 | 0 | 0 | 0.7 |
+| primitive | spread | euclidean | 4 | 2 | off | 0 mm | 50 | 100% [93, 100] | 0 | 0 | 0 | 0 | 0 | 0 | 2.7 |
+| primitive | spread | euclidean | 4 | 2 | D435-like | 0 mm | 50 | 100% [93, 100] | 0 | 0 | 0 | 0 | 0 | 0 | 2.2 |
+| primitive | spread | euclidean | 4 | 3 | off | 0 mm | 50 | 100% [93, 100] | 0 | 0 | 0 | 0 | 0 | 0 | 6.4 |
+| primitive | spread | euclidean | 4 | 3 | D435-like | 0 mm | 50 | 100% [93, 100] | 0 | 0 | 0 | 0 | 0 | 0 | 5.1 |
+
+## Segmentation quality
+
+Scored with ground-truth labels on the points above the table. An object counts as correctly segmented when its best-matching segment has IoU >= 0.5. A merged segment holds >= 30% of each of two or more objects; a split object has >= 20% of its points in each of two segments.
+
+| objects from | layout | segmenter | objects | cameras | depth noise | visible objects | correctly segmented | merged segments | split objects | mean IoU |
+|---|---|---|---|---|---|---|---|---|---|---|
+| primitive | spread | euclidean | 1 | 1 | off | 50 | 100% [93, 100] | 0 | 0 | 1.00 |
+| primitive | spread | euclidean | 1 | 1 | D435-like | 50 | 100% [93, 100] | 0 | 0 | 1.00 |
+| primitive | spread | euclidean | 1 | 2 | off | 50 | 100% [93, 100] | 0 | 0 | 1.00 |
+| primitive | spread | euclidean | 1 | 2 | D435-like | 50 | 100% [93, 100] | 0 | 0 | 1.00 |
+| primitive | spread | euclidean | 1 | 3 | off | 50 | 100% [93, 100] | 0 | 0 | 1.00 |
+| primitive | spread | euclidean | 1 | 3 | D435-like | 50 | 100% [93, 100] | 0 | 0 | 1.00 |
+| primitive | spread | euclidean | 4 | 1 | off | 200 | 100% [98, 100] | 0 | 0 | 1.00 |
+| primitive | spread | euclidean | 4 | 1 | D435-like | 198 | 100% [98, 100] | 0 | 0 | 1.00 |
+| primitive | spread | euclidean | 4 | 2 | off | 200 | 100% [98, 100] | 0 | 0 | 1.00 |
+| primitive | spread | euclidean | 4 | 2 | D435-like | 200 | 100% [98, 100] | 0 | 0 | 1.00 |
+| primitive | spread | euclidean | 4 | 3 | off | 200 | 100% [98, 100] | 0 | 0 | 1.00 |
+| primitive | spread | euclidean | 4 | 3 | D435-like | 200 | 100% [98, 100] | 0 | 0 | 1.00 |
 
 ## Single-object success by object and camera count
 
