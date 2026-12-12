@@ -151,3 +151,109 @@ def test_recorder_writes_gif(tmp_path):
         assert im.size == (160, 120)
         # plan (4) + about 6.2 s of motion at 8 fps + result (4)
         assert im.n_frames > 50
+
+
+def test_pile_layout_settles_touching_and_on_table():
+    import mujoco
+
+    sc = make_scene(8, seed=5, layout="pile")
+    pos = np.array([sc.obj_pos(i) for i in range(8)])
+    assert (pos[:, 2] > 0).all(), "every object should be on the table"
+    og = set(sc.obj_geom_ids)
+    touching = {frozenset((c.geom1, c.geom2)) for c in sc.data.contact[: sc.data.ncon]
+                if c.geom1 in og and c.geom2 in og}
+    assert len(touching) >= 2
+    for _ in range(500):
+        mujoco.mj_step(sc.model, sc.data)
+    drift = np.linalg.norm(np.array([sc.obj_pos(i) for i in range(8)]) - pos, axis=1).max()
+    assert drift < 0.01, "the pile should be at rest when the cameras capture it"
+
+
+def _face(axis, sign, lo, hi, step=0.004):
+    """Grid of points on an axis-aligned face, with its exact outward normal."""
+    others = [i for i in range(3) if i != axis]
+    g = np.meshgrid(*[np.arange(lo[i], hi[i] + 1e-9, step) for i in others])
+    p = np.zeros((g[0].size, 3))
+    p[:, others[0]], p[:, others[1]] = g[0].ravel(), g[1].ravel()
+    p[:, axis] = hi[axis] if sign > 0 else lo[axis]
+    n = np.zeros_like(p)
+    n[:, axis] = sign
+    return p, n
+
+
+def test_convex_segments_split_touching_objects_but_not_box_edges():
+    from ik_grasp_sim.perception import convex_segments
+
+    # A 6 cm cube touching a 3 cm tall box on its +x side. The cube's +x face
+    # rises above the box top: a concave crease. Box edges are convex. The box
+    # is set back 1 cm in y: flush, coplanar side faces would read as one
+    # smooth surface and merge (a known limit of segmenting by shape alone).
+    a_lo, a_hi = np.array([0.0, 0.0, 0.0]), np.array([0.06, 0.06, 0.06])
+    b_lo, b_hi = np.array([0.06, 0.01, 0.0]), np.array([0.12, 0.05, 0.03])
+    faces = [_face(2, 1, a_lo, a_hi), _face(0, -1, a_lo, a_hi), _face(1, -1, a_lo, a_hi),
+             _face(0, 1, np.array([0.0, 0.0, 0.03]), a_hi),  # visible part of the cube's +x face
+             _face(2, 1, b_lo, b_hi), _face(0, 1, b_lo, b_hi), _face(1, -1, b_lo, b_hi)]
+    pts = np.vstack([f[0] for f in faces])
+    nrm = np.vstack([f[1] for f in faces])
+    is_cube = np.concatenate([np.full(len(f[0]), k < 4) for k, f in enumerate(faces)])
+    pts, idx = np.unique(np.round(pts, 6), axis=0, return_index=True)
+    nrm, is_cube = nrm[idx], is_cube[idx]
+    assert len(euclidean_clusters(pts)) == 1
+    segs = convex_segments(pts, nrm, min_size=10)
+    assert len(segs) == 2
+    for s in segs:
+        assert is_cube[s].all() or (~is_cube[s]).all(), "a segment mixes the two objects"
+
+
+# ---- YCB mesh objects (need data/ycb: python -I scripts/prepare_ycb.py) ----
+
+def _ycb_or_skip():
+    import os
+
+    import pytest
+
+    from ik_grasp_sim.scene import YCB_ROOT
+
+    if not os.path.exists(os.path.join(YCB_ROOT, "index.json")):
+        pytest.skip("YCB meshes not prepared")
+
+
+def test_ycb_scene_settles_upright_on_table_and_is_seen_by_cameras():
+    _ycb_or_skip()
+    import mujoco
+
+    from ik_grasp_sim.camera import Cameras
+    from ik_grasp_sim.scene import make_scene
+
+    sc = make_scene(3, seed=5, object_set="ycb")
+    assert all(o.mesh is not None for o in sc.objects)
+    for i, spec in enumerate(sc.objects):
+        p = sc.obj_pos(i)
+        # at rest on the table: origin height is one of the stable-pose heights (within 5 mm)
+        heights = [pose[1] for pose in spec.mesh.poses]
+        assert min(abs(p[2] - h) for h in heights) < 0.005, (spec.name, p[2], heights)
+        dof = sc.model.body_dofadr[sc.obj_body_ids[i]]
+        assert np.abs(sc.data.qvel[dof : dof + 6]).max() < 0.05
+    # the drawn mesh geom (not the hidden collision parts) is what the cameras label
+    frame = Cameras(sc).capture("cam_front", DepthNoise(enabled=False), np.random.default_rng(0))
+    seen = set(np.unique(frame.seg)) & set(sc.obj_geom_ids)
+    assert seen, "no object visible to the camera"
+    assert not (set(np.unique(frame.seg)) & {g for s in sc.obj_geom_sets for g in s - set(sc.obj_geom_ids)})
+    assert mujoco.mj_name2id(sc.model, mujoco.mjtObj.mjOBJ_GEOM, "obj0_p0") >= 0
+
+
+def test_ycb_single_object_pick_runs_end_to_end():
+    _ycb_or_skip()
+    from ik_grasp_sim.pick import TrialConfig, run_trial
+
+    res = run_trial(2000, TrialConfig(n_objects=1, n_cameras=3, object_set="ycb", object_names=("005_tomato_soup_can",)))
+    assert res.outcome == "success", res.outcome
+
+
+def test_clearing_run_empties_the_table():
+    from ik_grasp_sim.pick import run_clearing
+
+    r = run_clearing(0, TrialConfig(n_objects=3, n_cameras=3))
+    assert r.outcome == "cleared" and r.binned == 3 and r.left == 0 and r.lost == 0
+    assert [a.outcome for a in r.attempts] == ["success"] * 3
+    assert len({a.picked for a in r.attempts}) == 3  # three different objects

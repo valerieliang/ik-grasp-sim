@@ -35,7 +35,9 @@ def _job(args):
         return asdict(run_trial(seed, cfg))
     except Exception as e:  # keep the grid running; record the crash
         return asdict(
-            TrialResult(seed, cfg.n_objects, cfg.n_cameras, cfg.depth_noise, cfg.pose_noise, f"error:{type(e).__name__}")
+            TrialResult(seed, cfg.n_objects, cfg.n_cameras, cfg.depth_noise, cfg.pose_noise,
+                        f"error:{type(e).__name__}", layout=cfg.layout, segmenter=cfg.segmenter,
+                        object_set=cfg.object_set)
         )
 
 
@@ -69,7 +71,21 @@ def read_csv(path: str) -> list[dict]:
             r[k] = int(r[k])
         r["depth_noise"] = r["depth_noise"] == "True"
         r["pose_noise"] = float(r["pose_noise"])
+        # CSVs from milestone 1 predate these columns.
+        r.setdefault("layout", "spread")
+        r.setdefault("segmenter", "euclidean")
+        r.setdefault("object_set", "primitive")
     return rows
+
+
+def _held_out_names() -> set:
+    """YCB objects reserved for the learned-policy comparison (empty if YCB is not prepared)."""
+    try:
+        from .scene import load_ycb
+
+        return set(load_ycb()[1]["held_out"])
+    except FileNotFoundError:
+        return set()
 
 
 def _pct(k, n):
@@ -77,25 +93,53 @@ def _pct(k, n):
     return f"{100 * k / n:.0f}% [{100 * lo:.0f}, {100 * hi:.0f}]"
 
 
+def _cell_key(r):
+    return (r["object_set"], r["layout"], r["segmenter"], r["n_objects"], r["n_cameras"],
+            r["depth_noise"], r["pose_noise"])
+
+
 def summarise(rows: list[dict]) -> str:
-    keyf = lambda r: (r["n_objects"], r["n_cameras"], r["depth_noise"], r["pose_noise"])
     cells = defaultdict(list)
     for r in rows:
-        cells[keyf(r)].append(r)
+        cells[_cell_key(r)].append(r)
     out = ["## Success by condition", "",
            "Success rate with 95% Wilson interval. Failure columns count trials.", "",
-           "| objects | cameras | depth noise | pose noise | n | success | "
+           "| objects from | layout | segmenter | objects | cameras | depth noise | pose noise | n | success | "
            + " | ".join(OUTCOMES[1:]) + " | median s/trial |",
-           "|" + "---|" * (6 + len(OUTCOMES)) ]
+           "|" + "---|" * (9 + len(OUTCOMES)) ]
     for key in sorted(cells):
         rs = cells[key]
         c = Counter(r["outcome"] for r in rs)
         n = len(rs)
         t = np.median([float(r["t_perception"]) + float(r["t_grasp"]) + float(r["t_ik"]) + float(r["t_execute"]) for r in rs])
         out.append(
-            f"| {key[0]} | {key[1]} | {'D435-like' if key[2] else 'off'} | {key[3] * 1000:.0f} mm | {n} | "
+            f"| {key[0]} | {key[1]} | {key[2]} | {key[3]} | {key[4]} | {'D435-like' if key[5] else 'off'} | {key[6] * 1000:.0f} mm | {n} | "
             f"{_pct(c['success'], n)} | " + " | ".join(str(c[o]) for o in OUTCOMES[1:]) + f" | {t:.1f} |"
         )
+
+    # Segmentation quality, where the CSV has it.
+    seg_rows = [r for r in rows if "seg_visible" in r and not str(r["outcome"]).startswith("error")]
+    if seg_rows:
+        out += ["", "## Segmentation quality", "",
+                "Scored with ground-truth labels on the points above the table. An object counts as "
+                "correctly segmented when its best-matching segment has IoU >= 0.5. A merged segment "
+                "holds >= 30% of each of two or more objects; a split object has >= 20% of its "
+                "points in each of two segments.", "",
+                "| objects from | layout | segmenter | objects | cameras | depth noise | visible objects | correctly segmented | merged segments | split objects | mean IoU |",
+                "|---|---|---|---|---|---|---|---|---|---|---|"]
+        seg_cells = defaultdict(list)
+        for r in seg_rows:
+            seg_cells[_cell_key(r)[:6]].append(r)
+        for key in sorted(seg_cells):
+            rs = seg_cells[key]
+            vis = sum(int(r["seg_visible"]) for r in rs)
+            cor = sum(int(r["seg_correct"]) for r in rs)
+            ious = [float(r["seg_mean_iou"]) for r in rs if str(r["seg_mean_iou"]) != "nan"]
+            out.append(
+                f"| {key[0]} | {key[1]} | {key[2]} | {key[3]} | {key[4]} | {'D435-like' if key[5] else 'off'} | {vis} | "
+                f"{_pct(cor, vis) if vis else '-'} | {sum(int(r['seg_merged']) for r in rs)} | "
+                f"{sum(int(r['seg_split']) for r in rs)} | {np.mean(ious):.2f} |"
+            )
     errors = Counter(r["outcome"] for r in rows if r["outcome"].startswith("error"))
     if errors:
         out += ["", f"Crashed trials: {dict(errors)}"]
@@ -108,6 +152,7 @@ def summarise(rows: list[dict]) -> str:
         cams = sorted({r["n_cameras"] for r in singles})
         out.append("| object | " + " | ".join(f"{c} cam" for c in cams) + " |")
         out.append("|---|" + "---|" * len(cams))
+        held_out = _held_out_names()
         names = sorted({r["scene_objects"] for r in singles})
         for name in names:
             cellstr = []
@@ -115,12 +160,14 @@ def summarise(rows: list[dict]) -> str:
                 rs = [r for r in singles if r["n_cameras"] == c and r["scene_objects"] == name]
                 k = sum(r["outcome"] == "success" for r in rs)
                 cellstr.append(_pct(k, len(rs)) + f" (n={len(rs)})" if rs else "-")
-            out.append(f"| {name} | " + " | ".join(cellstr) + " |")
+            out.append(f"| {name}{' (held out)' if name in held_out else ''} | " + " | ".join(cellstr) + " |")
     return "\n".join(out)
 
 
-def grid(objects=(1, 4), cameras=(1, 2, 3), noise=(False, True), pose_noise=(0.0,)):
+def grid(objects=(1, 4), cameras=(1, 2, 3), noise=(False, True), pose_noise=(0.0,),
+         layouts=("spread",), segmenters=("euclidean",), object_set="primitive"):
     return [
-        TrialConfig(n_objects=o, n_cameras=c, depth_noise=dn, pose_noise=pn)
-        for o, c, dn, pn in itertools.product(objects, cameras, noise, pose_noise)
+        TrialConfig(n_objects=o, n_cameras=c, depth_noise=dn, pose_noise=pn, layout=lay,
+                    segmenter=sg, object_set=object_set)
+        for lay, sg, o, c, dn, pn in itertools.product(layouts, segmenters, objects, cameras, noise, pose_noise)
     ]
