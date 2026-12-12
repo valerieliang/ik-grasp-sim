@@ -16,7 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from ik_grasp_sim.pick import TrialConfig, run_trial  # noqa: E402
+from ik_grasp_sim.pick import TrialConfig, run_clearing, run_trial  # noqa: E402
 from ik_grasp_sim.recording import Recorder, View  # noqa: E402
 
 
@@ -45,6 +45,12 @@ def caption_for(seed, cfg: TrialConfig) -> str:
              "depth noise" if cfg.depth_noise else "no noise"]
     if cfg.pose_noise:
         parts.append(f"{cfg.pose_noise * 1000:.0f} mm pose error")
+    if cfg.layout == "pile":
+        parts.insert(1, "pile")
+    if cfg.object_set != "primitive":
+        parts.insert(1, "YCB")
+    if cfg.segmenter != "euclidean":
+        parts.append(f"{cfg.segmenter} segmentation")
     return " | ".join(parts)
 
 
@@ -55,17 +61,29 @@ def main():
     ap.add_argument("--cameras", type=int, default=3, choices=[1, 2, 3])
     ap.add_argument("--no-noise", action="store_true")
     ap.add_argument("--pose-noise", type=float, default=0.0, help="grasp position error in metres")
+    ap.add_argument("--object-set", default="primitive",
+                    choices=["primitive", "ycb", "ycb_seen", "ycb_heldout"],
+                    help="where random objects come from (ycb needs: python -I scripts/prepare_ycb.py)")
+    ap.add_argument("--layout", default="spread", choices=["spread", "pile"],
+                    help="spread: objects apart and upright; pile: dropped into a touching heap")
+    ap.add_argument("--segmenter", default=None, choices=["euclidean", "convex"],
+                    help="default: euclidean for spread, convex for pile")
+    ap.add_argument("--clear", action="store_true",
+                    help="keep picking, carrying each object to a bin, until the table is clear or no grasp is found")
     ap.add_argument("--caption", default=None, help="first caption line (default: the settings)")
     ap.add_argument("--out", default=None, help="GIF path (default: clips/seed<N>.gif)")
     add_view_args(ap)
     args = ap.parse_args()
 
     cfg = TrialConfig(n_objects=args.objects, n_cameras=args.cameras,
-                      depth_noise=not args.no_noise, pose_noise=args.pose_noise)
+                      depth_noise=not args.no_noise, pose_noise=args.pose_noise,
+                      layout=args.layout,
+                      object_set=args.object_set,
+                      segmenter=args.segmenter or ("convex" if args.layout == "pile" else "euclidean"))
     out = args.out or os.path.join("clips", f"seed{args.seed}.gif")
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     rec = recorder_from_args(args, args.caption or caption_for(args.seed, cfg))
-    result = run_trial(args.seed, cfg, rec.hooks())
+    result = (run_clearing if args.clear else run_trial)(args.seed, cfg, rec.hooks())
     rec.finish(result)
     n = len(rec.frames)
     rec.save(out)
