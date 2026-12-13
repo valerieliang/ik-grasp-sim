@@ -15,7 +15,7 @@ import numpy as np
 
 from .pick import TrialConfig, TrialResult, run_trial
 
-OUTCOMES = ["success", "perception_miss", "no_grasp", "no_ik", "collision", "slip", "drop"]
+OUTCOMES = ["success", "perception_miss", "no_grasp", "no_ik", "planning_failure", "collision", "slip", "drop"]
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -37,7 +37,7 @@ def _job(args):
         return asdict(
             TrialResult(seed, cfg.n_objects, cfg.n_cameras, cfg.depth_noise, cfg.pose_noise,
                         f"error:{type(e).__name__}", layout=cfg.layout, segmenter=cfg.segmenter,
-                        object_set=cfg.object_set)
+                        object_set=cfg.object_set, planner=cfg.planner)
         )
 
 
@@ -75,6 +75,7 @@ def read_csv(path: str) -> list[dict]:
         r.setdefault("layout", "spread")
         r.setdefault("segmenter", "euclidean")
         r.setdefault("object_set", "primitive")
+        r.setdefault("planner", "straight")
     return rows
 
 
@@ -95,7 +96,7 @@ def _pct(k, n):
 
 def _cell_key(r):
     return (r["object_set"], r["layout"], r["segmenter"], r["n_objects"], r["n_cameras"],
-            r["depth_noise"], r["pose_noise"])
+            r["depth_noise"], r["pose_noise"], r["planner"])
 
 
 def summarise(rows: list[dict]) -> str:
@@ -104,16 +105,16 @@ def summarise(rows: list[dict]) -> str:
         cells[_cell_key(r)].append(r)
     out = ["## Success by condition", "",
            "Success rate with 95% Wilson interval. Failure columns count trials.", "",
-           "| objects from | layout | segmenter | objects | cameras | depth noise | pose noise | n | success | "
+           "| objects from | layout | segmenter | objects | cameras | depth noise | pose noise | planner | n | success | "
            + " | ".join(OUTCOMES[1:]) + " | median s/trial |",
-           "|" + "---|" * (9 + len(OUTCOMES)) ]
+           "|" + "---|" * (10 + len(OUTCOMES)) ]
     for key in sorted(cells):
         rs = cells[key]
         c = Counter(r["outcome"] for r in rs)
         n = len(rs)
         t = np.median([float(r["t_perception"]) + float(r["t_grasp"]) + float(r["t_ik"]) + float(r["t_execute"]) for r in rs])
         out.append(
-            f"| {key[0]} | {key[1]} | {key[2]} | {key[3]} | {key[4]} | {'D435-like' if key[5] else 'off'} | {key[6] * 1000:.0f} mm | {n} | "
+            f"| {key[0]} | {key[1]} | {key[2]} | {key[3]} | {key[4]} | {'D435-like' if key[5] else 'off'} | {key[6] * 1000:.0f} mm | {key[7]} | {n} | "
             f"{_pct(c['success'], n)} | " + " | ".join(str(c[o]) for o in OUTCOMES[1:]) + f" | {t:.1f} |"
         )
 
@@ -165,9 +166,9 @@ def summarise(rows: list[dict]) -> str:
 
 
 def grid(objects=(1, 4), cameras=(1, 2, 3), noise=(False, True), pose_noise=(0.0,),
-         layouts=("spread",), segmenters=("euclidean",), object_set="primitive"):
+         layouts=("spread",), segmenters=("euclidean",), object_set="primitive", planners=("straight",)):
     return [
         TrialConfig(n_objects=o, n_cameras=c, depth_noise=dn, pose_noise=pn, layout=lay,
-                    segmenter=sg, object_set=object_set)
-        for lay, sg, o, c, dn, pn in itertools.product(layouts, segmenters, objects, cameras, noise, pose_noise)
+                    segmenter=sg, object_set=object_set, planner=pl)
+        for lay, sg, o, c, dn, pn, pl in itertools.product(layouts, segmenters, objects, cameras, noise, pose_noise, planners)
     ]
