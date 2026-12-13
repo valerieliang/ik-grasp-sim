@@ -93,7 +93,11 @@ CATALOGUE = [
     ObjectSpec("tuna_can", "cylinder", (0.035, 0.025), 0.15),
     ObjectSpec("ball", "sphere", (0.035,), 0.15),
 ]
-CATALOGUE_BY_NAME = {o.name: o for o in CATALOGUE}
+# Wide enough that the 8 cm hand cannot grasp it: scenery for layout="pillars".
+PILLAR = ObjectSpec("pillar", "box", (0.07, 0.07, 0.14), 3.0)
+PILLAR_XY = ((0.52, -0.13), (0.52, 0.13))
+PILLAR_SPAWN_X = (0.66, 0.72)  # graspable objects sit behind the pillars
+CATALOGUE_BY_NAME = {o.name: o for o in CATALOGUE + [PILLAR]}
 
 
 @functools.lru_cache(maxsize=1)
@@ -275,7 +279,7 @@ class Scene:
         return self.data.xpos[self.obj_body_ids[i]].copy()
 
 
-def _sample_layout(objects, rng, max_tries=2000, restarts=50):
+def _sample_layout(objects, rng, max_tries=2000, restarts=50, x_range=SPAWN_X):
     """Non-overlapping xy positions and yaws for the objects.
 
     Objects are placed one at a time, which can leave no room for the last
@@ -286,7 +290,7 @@ def _sample_layout(objects, rng, max_tries=2000, restarts=50):
         placed = []
         for spec in objects:
             for _ in range(max_tries):
-                xy = np.array([rng.uniform(*SPAWN_X), rng.uniform(*SPAWN_Y)])
+                xy = np.array([rng.uniform(*x_range), rng.uniform(*SPAWN_Y)])
                 ok = all(
                     np.linalg.norm(xy - p) > spec.footprint_radius + r + 0.012 for p, r in placed
                 )
@@ -374,12 +378,17 @@ def make_scene(
     within PILE_RADIUS of a random centre, so they land touching, leaning on
     and partly hiding each other.
 
+    layout="pillars": like "spread", but behind two pillars (tall, wide blocks the
+    hand cannot grasp) that stand between the robot and the objects, so the
+    straight way to an object can run through them. The pillars come first in
+    `objects` and are extra to n_objects.
+
     object_set picks the catalogue random objects come from (see `catalogue`).
     """
-    if layout not in ("spread", "pile"):
+    if layout not in ("spread", "pile", "pillars"):
         raise ValueError(f"unknown layout {layout!r}")
     if settle_s is None:
-        settle_s = 0.6 if layout == "spread" else 0.5
+        settle_s = 0.5 if layout == "pile" else 0.6
     rng = np.random.default_rng(seed)
     if object_names is None:
         pool = catalogue(object_set)
@@ -387,6 +396,8 @@ def make_scene(
         objects = [pool[i] for i in idx]
     else:
         objects = [find_object(n) for n in object_names]
+    if layout == "pillars":
+        objects = [PILLAR, PILLAR] + objects
     colors = [np.append(rng.uniform(0.15, 0.95, size=3), 1.0) for _ in objects]
     model = mujoco.MjModel.from_xml_string(build_xml(objects, colors))
     data = mujoco.MjData(model)
@@ -416,8 +427,13 @@ def make_scene(
     data.ctrl[7] = 0.04
     for name in ("finger_left", "finger_right"):
         data.qpos[model.jnt_qposadr[model.joint(name).id]] = 0.04
-    if layout == "spread":
-        xy, yaws = _sample_layout(objects, rng)
+    if layout in ("spread", "pillars"):
+        if layout == "pillars":
+            xy, yaws = _sample_layout(objects[2:], rng, x_range=PILLAR_SPAWN_X)
+            xy = [np.array(p) for p in PILLAR_XY] + list(xy)
+            yaws = np.concatenate([[0.0, 0.0], yaws])
+        else:
+            xy, yaws = _sample_layout(objects, rng)
         for i, (spec, p, yaw) in enumerate(zip(objects, xy, yaws)):
             adr = model.jnt_qposadr[model.joint(f"obj{i}_free").id]
             q_rest, z_off = spec.rest_pose(rng)
