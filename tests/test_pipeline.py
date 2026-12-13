@@ -257,3 +257,77 @@ def test_clearing_run_empties_the_table():
     assert r.outcome == "cleared" and r.binned == 3 and r.left == 0 and r.lost == 0
     assert [a.outcome for a in r.attempts] == ["success"] * 3
     assert len({a.picked for a in r.attempts}) == 3  # three different objects
+
+
+# Milestone 3: collision-checked motion planning
+
+
+def test_collision_checker_sees_clutter_and_the_table():
+    from ik_grasp_sim.planning import ArmCollisionChecker
+
+    sc = make_scene(1, seed=3, object_names=["cube"])
+    # A cloud of points in front of the home hand blocks it; an empty cloud does not.
+    from ik_grasp_sim.ik import IKSolver
+
+    tcp, _ = IKSolver(sc.model).fk(HOME_Q)
+    block = tcp + np.random.default_rng(0).uniform(-0.02, 0.02, size=(200, 3))
+    assert ArmCollisionChecker(sc, np.zeros((0, 3)), table_margin=0.01).free(HOME_Q)
+    assert not ArmCollisionChecker(sc, block).free(HOME_Q)
+    # Reaching straight down to the table is rejected by the table check.
+    low = HOME_Q.copy()
+    low[1] = 1.2
+    assert not ArmCollisionChecker(sc, np.zeros((0, 3)), table_margin=0.01).free(low)
+
+
+def test_rrt_connect_routes_around_a_blob_the_straight_line_hits():
+    from ik_grasp_sim.ik import IKSolver
+    from ik_grasp_sim.planning import ArmCollisionChecker, plan_motion
+
+    sc = make_scene(1, seed=3, object_names=["cube"])
+    start = HOME_Q.copy()
+    goal = HOME_Q.copy()
+    goal[0] = 2.2  # swing the arm sideways about the base
+    mid_tcp, _ = IKSolver(sc.model).fk((start + goal) / 2)
+    ball = mid_tcp + np.random.default_rng(0).normal(scale=0.015, size=(300, 3))
+    checker = ArmCollisionChecker(sc, ball, margin=0.01, table_margin=None)
+    assert checker.free(start) and checker.free(goal)
+    assert not checker.edge_free(start, goal), "the straight line should be blocked"
+    path, stats = plan_motion(start, goal, checker, np.random.default_rng(0), "rrt_connect", max_time=10)
+    assert path is not None and stats.ok and len(path) > 2
+    assert checker.path_free(path)
+    assert np.allclose(path[0], start) and np.allclose(path[-1], goal)
+
+
+def test_pillars_scene_and_checked_planners_run_end_to_end():
+    sc = make_scene(2, seed=3, layout="pillars")
+    assert [o.name for o in sc.objects[:2]] == ["pillar", "pillar"]
+    for planner in ("straight_checked", "rrt_connect"):
+        r = run_trial(1001, TrialConfig(n_objects=3, layout="pillars", planner=planner))
+        assert r.outcome == "success", (planner, r.outcome)
+        assert r.plan_ok and r.t_plan > 0
+    r = run_trial(1001, TrialConfig(n_objects=3, layout="pillars"))
+    assert r.planner == "straight" and not r.plan_ok
+
+
+def test_planners_do_not_change_an_easy_pick():
+    base = run_trial(0, TrialConfig(n_objects=1, n_cameras=3))
+    r = run_trial(0, TrialConfig(n_objects=1, n_cameras=3, planner="rrt_connect"))
+    assert base.outcome == r.outcome == "success"
+
+
+def test_ompl_reference_planner_finds_a_collision_free_path():
+    from ik_grasp_sim.ik import IKSolver
+    from ik_grasp_sim.planning import ArmCollisionChecker, ompl_available, plan_motion
+
+    if not ompl_available():
+        pytest.skip("OMPL bindings not installed (no Windows wheel)")
+    sc = make_scene(1, seed=3, object_names=["cube"])
+    goal = HOME_Q.copy()
+    goal[0] = 2.2
+    mid_tcp, _ = IKSolver(sc.model).fk((HOME_Q + goal) / 2)
+    ball = mid_tcp + np.random.default_rng(0).normal(scale=0.015, size=(300, 3))
+    checker = ArmCollisionChecker(sc, ball, margin=0.01, table_margin=None)
+    path, stats = plan_motion(HOME_Q, goal, checker, np.random.default_rng(0), "ompl", max_time=10)
+    assert path is not None and stats.ok
+    assert checker.path_free(path)
+    assert np.allclose(path[0], HOME_Q) and np.allclose(path[-1], goal)

@@ -1,16 +1,20 @@
 """One open-loop pick trial: sense, segment, sample grasps, solve IK, execute
 with joint position servos, and label the outcome.
 
-The planner side only sees the point cloud and the table plane. The arm links
-are checked against the table only; arm-versus-object collisions are not
-planned around in milestone 1 (that is milestone 3) and show up as
-"collision" outcomes.
+The planner side only sees the point cloud and the table plane. With
+planner="straight" (milestone 1) the arm links are checked against the table
+only, and arm-versus-object collisions show up as "collision" outcomes. The
+other planners (milestone 3, see planning.py) also check the arm against the
+point cloud: the approach and lift for the chosen grasp, and a sampling-based
+free-space path from home to the pregrasp.
 
 Outcome labels (one per trial):
   success           an object lifted >= 8 cm and held 1 s with both pads touching
   perception_miss   no object cluster found
   no_grasp          no collision-free antipodal grasp on any cluster
   no_ik             no candidate grasp with IK solutions for pregrasp, approach and lift
+  planning_failure  IK solutions existed but every one was rejected by the collision
+                    check or had no free-space path to it (planners other than "straight")
   collision         robot touched the table or a non-target object, or pushed
                     the target > 1.5 cm, before closing, and the pick failed
   slip              the object was never secured or was lost while lifting
@@ -28,12 +32,15 @@ from .camera import Cameras, DepthNoise, backproject
 from .grasp import APPROACH_DIST, Grasp, sample_grasps
 from .ik import IKSolver
 from .perception import Cloud, perceive, score_segmentation
+from . import planning
 from .robot import FINGER_MAX, HOME_Q
 from .scene import CAMERAS, Scene, make_scene
 
 LIFT_HEIGHT = 0.12
 SUCCESS_HEIGHT = 0.08
 MAX_GRASPS_TRIED = 25
+PLAN_BUDGET = 40.0  # seconds of collision checking and planning per pick attempt
+N_ALT_SOLUTIONS = 8  # extra pregrasp postures tried per grasp when collisions are checked
 
 
 @dataclass
@@ -46,6 +53,11 @@ class TrialConfig:
     object_set: str = "primitive"  # "primitive", "ycb", "ycb_seen" or "ycb_heldout"
     layout: str = "spread"  # "spread" or "pile" (see scene.make_scene)
     segmenter: str = "euclidean"  # "euclidean" or "convex" (see perception.perceive)
+    # "straight": joint-space straight line from home, no object checking (milestone 1);
+    # "straight_checked": the same motion, but grasps whose motion hits the cloud are rejected;
+    # "rrt" / "rrt_connect" / "ompl": checked approach plus a sampled free-space path.
+    planner: str = "straight"
+    plan_time_limit: float = 2.0  # seconds per free-space planning call
 
 
 @dataclass
@@ -70,15 +82,25 @@ class TrialResult:
     seg_merged: int = 0
     seg_split: int = 0
     seg_mean_iou: float = float("nan")
+    planner: str = "straight"
     n_grasps: int = 0
     grasp_score: float = float("nan")
     grasp_tilt_deg: float = float("nan")
     grasp_width: float = float("nan")
     ik_tries: int = 0
+    n_ik_ok: int = 0  # candidate grasps that had IK solutions
+    n_rejected: int = 0  # of those, grasps with no collision-free posture
+    n_rej_approach: int = 0  # postures rejected: the straight approach or lift would hit the cloud
+    n_rej_motion: int = 0  # postures rejected: the home -> pregrasp motion was blocked or not found
+    plan_ok: bool = False
+    plan_nodes: int = 0
+    plan_checks: int = 0
+    path_len: float = float("nan")  # rad, home to pregrasp
     lift_height: float = float("nan")
     t_perception: float = 0.0
     t_grasp: float = 0.0
-    t_ik: float = 0.0
+    t_ik: float = 0.0  # the whole grasp search, including t_plan
+    t_plan: float = 0.0  # collision checking and free-space planning inside t_ik
     t_execute: float = 0.0
 
 
@@ -122,8 +144,15 @@ def _robot_touches_table(scene: Scene, data: mujoco.MjData, q) -> bool:
     return False
 
 
-def plan_pick(scene: Scene, grasp: Grasp, ik: IKSolver, rng, n_approach=6):
-    """Joint waypoints for pregrasp, straight-line approach and straight lift."""
+def plan_pick(scene: Scene, grasp: Grasp, ik: IKSolver, rng, n_approach=6, accept=None, n_alt=0):
+    """Joint waypoints for pregrasp, straight-line approach and straight lift.
+
+    By default the arm posture is whatever IK finds from home. When `accept`
+    is given it is called with (path, lift) for each candidate and must return
+    True for the plan to be used; after the home-seeded solutions are
+    exhausted, up to n_alt more pregrasp solutions are drawn from random seeds,
+    so a posture that clears the clutter can be found.
+    """
     check = mujoco.MjData(scene.model)
     check.qpos[:] = scene.data.qpos
     rot = grasp.rot
@@ -136,10 +165,24 @@ def plan_pick(scene: Scene, grasp: Grasp, ik: IKSolver, rng, n_approach=6):
         res = ik.solve(pre, r, q_seed=HOME_Q, rng=rng, restarts=2)
         if res.success:
             options.append((np.abs(res.q - HOME_Q).sum(), r, res.q))
-    if not options:
-        return None
     options.sort(key=lambda o: o[0])
-    for _, r, q_pre in options:
+    candidates = [(r, q) for _, r, q in options]
+
+    def alternatives():
+        seen = [q for _, q in candidates]
+        for _ in range(n_alt):
+            r = (rot, flipped)[rng.integers(2)]
+            res = ik.solve(pre, r, q_seed=HOME_Q + rng.normal(scale=0.9, size=7), rng=rng, restarts=0)
+            if res.success and all(np.abs(res.q - q).max() > 0.15 for q in seen):
+                seen.append(res.q)
+                yield r, res.q
+
+    def candidates_then_alternatives():
+        yield from list(candidates)
+        if accept is not None:
+            yield from alternatives()
+
+    for r, q_pre in candidates_then_alternatives():
         path = [q_pre]
         ok = True
         for s in np.linspace(0, 1, n_approach + 1)[1:]:
@@ -162,6 +205,8 @@ def plan_pick(scene: Scene, grasp: Grasp, ik: IKSolver, rng, n_approach=6):
         if not ok:
             continue
         if any(_robot_touches_table(scene, check, q) for q in path + lift[1:]):
+            continue
+        if accept is not None and not accept(path, lift):
             continue
         return path, lift
     return None
@@ -205,15 +250,28 @@ class Executor:
                 return True
         return False
 
-    def move(self, waypoints, duration, gripper, watch=None):
-        """Track joint waypoints with min-jerk timing; watch(t) runs each step."""
+    def move(self, waypoints, duration, gripper, watch=None, by_length=False):
+        """Track joint waypoints with min-jerk timing; watch(t) runs each step.
+
+        By default every segment takes the same time. With by_length=True the
+        time is shared in proportion to segment length, so a planned path with
+        uneven edges is traversed at one smooth speed profile.
+        """
         waypoints = np.asarray(waypoints)
         n_seg = len(waypoints) - 1
         steps = int(duration / self.dt)
+        if by_length:
+            cum = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(waypoints, axis=0), axis=1))])
+            cum = cum / max(cum[-1], 1e-9) * n_seg
         for k in range(steps):
             s = min_jerk((k + 1) / steps) * n_seg
-            i = min(int(s), n_seg - 1)
-            q = waypoints[i] + (s - i) * (waypoints[i + 1] - waypoints[i])
+            if by_length:
+                i = min(int(np.searchsorted(cum, s, side="right")) - 1, n_seg - 1)
+                frac = (s - cum[i]) / max(cum[i + 1] - cum[i], 1e-9)
+                q = waypoints[i] + frac * (waypoints[i + 1] - waypoints[i])
+            else:
+                i = min(int(s), n_seg - 1)
+                q = waypoints[i] + (s - i) * (waypoints[i + 1] - waypoints[i])
             self.d.ctrl[:7] = q
             self.d.ctrl[7] = gripper
             mujoco.mj_step(self.m, self.d)
@@ -229,9 +287,50 @@ class Executor:
 
 def _new_result(seed: int, cfg: TrialConfig, sc: Scene) -> TrialResult:
     res = TrialResult(seed, cfg.n_objects, cfg.n_cameras, cfg.depth_noise, cfg.pose_noise, "",
-                      layout=cfg.layout, segmenter=cfg.segmenter, object_set=cfg.object_set)
+                      layout=cfg.layout, segmenter=cfg.segmenter, object_set=cfg.object_set,
+                      planner=cfg.planner)
     res.scene_objects = "+".join(o.name for o in sc.objects)
     return res
+
+
+def _plan_motion(cfg: TrialConfig, checker, pts, others_cache, perc, grasp: Grasp, path, lift, rng, res: TrialResult):
+    """Collision-check a pick plan and find a free-space path home -> pregrasp.
+
+    Returns the joint path (a list starting at home) or None when the straight
+    approach or lift hits something the cameras saw, or no path was found.
+    """
+    # The hand is meant to touch the grasped cluster, so it is not an obstacle
+    # for the final approach and lift; every other object is.
+    if grasp.cluster not in others_cache:
+        others = planning.without_cluster(pts, perc.clusters[grasp.cluster].points)
+        others_cache[grasp.cluster] = checker.with_obstacles(others, planning.APPROACH_MARGIN, table_margin=None)
+    tight = others_cache[grasp.cluster]
+    n0 = tight.n_checks
+    ok = tight.path_free(path) and tight.path_free(lift)
+    res.plan_checks += tight.n_checks - n0
+    if not ok:
+        res.n_rej_approach += 1
+        return None
+    if cfg.planner == "straight_checked":
+        motion = [HOME_Q, path[0]]
+        n0 = checker.n_checks
+        ok = checker.path_free(motion)
+        res.plan_checks += checker.n_checks - n0
+        if not ok:
+            res.n_rej_motion += 1
+            return None
+        res.plan_ok = True
+        return motion
+    motion, stats = planning.plan_motion(HOME_Q, path[0], checker, rng, method=cfg.planner,
+                                         max_time=cfg.plan_time_limit)
+    res.plan_checks += stats.checks
+    res.plan_nodes += stats.nodes
+    if motion is None:
+        res.n_rej_motion += 1
+        return None
+    res.plan_ok = True
+    res.path_len = stats.length
+    return motion
 
 
 def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> TrialResult:
@@ -292,19 +391,44 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
 
     t0 = time.perf_counter()
     ik = IKSolver(sc.model)
-    plan, chosen = None, None
+    plan, chosen, motion = None, None, None
+    checker = None
+    pts, others_cache = None, {}
+    if cfg.planner != "straight":
+        pts, _ = planning.obstacle_points(perc)
+        checker = planning.ArmCollisionChecker(sc, pts)
     for g in grasps[:MAX_GRASPS_TRIED]:
+        if res.t_plan > PLAN_BUDGET:
+            break
         res.ik_tries += 1
         if cfg.pose_noise > 0:
             ang = rng.uniform(0, 2 * np.pi)
             g = Grasp(g.center + cfg.pose_noise * np.array([np.cos(ang), np.sin(ang), 0]), g.rot, g.width, g.score, g.cluster, g.n_closing)
-        plan = plan_pick(sc, g, ik, rng)
+        found = []
+
+        def accept(path, lift, g=g):
+            tp = time.perf_counter()
+            m = _plan_motion(cfg, checker, pts, others_cache, perc, g, path, lift, rng, res)
+            res.t_plan += time.perf_counter() - tp
+            found.append(m)
+            return m is not None
+
+        rej0 = res.n_rej_approach + res.n_rej_motion
+        plan = plan_pick(sc, g, ik, rng, accept=accept if checker is not None else None,
+                         n_alt=N_ALT_SOLUTIONS if checker is not None else 0)
         if plan:
-            chosen = g
-            break
+            res.n_ik_ok += 1
+            motion = found[-1] if found else None
+        else:
+            if res.n_rej_approach + res.n_rej_motion > rej0:  # IK worked; the collision check said no
+                res.n_ik_ok += 1
+                res.n_rejected += 1
+            continue
+        chosen = g
+        break
     res.t_ik = time.perf_counter() - t0
     if plan is None:
-        res.outcome = "no_ik"
+        res.outcome = "planning_failure" if res.n_ik_ok else "no_ik"
         planned(perc, grasps, None)
         return None
 
@@ -329,7 +453,12 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
     path, lift = plan
     z0 = [sc.obj_pos(i)[2] for i in range(len(sc.objects))]
     phase("move to pregrasp")
-    ex.move([HOME_Q, path[0]], 2.0, FINGER_MAX, watch_approach)
+    if motion is None:
+        ex.move([HOME_Q, path[0]], 2.0, FINGER_MAX, watch_approach)
+    else:
+        peak_speed = 1.6  # rad/s, a min-jerk profile peaks at 1.875x the mean
+        ex.move(motion, max(2.0, 1.875 * planning.path_length(motion) / peak_speed), FINGER_MAX,
+                watch_approach, by_length=True)
     phase("approach")
     ex.move(path, 1.2, FINGER_MAX, watch_approach)
     phase("close gripper")
@@ -416,7 +545,7 @@ def run_clearing(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -
     opens, and the object is parked out of sight. The arm returns home and the
     scene is sensed again from scratch, so nothing is remembered between picks.
     Stops when nothing is left, when planning finds nothing to execute
-    (perception_miss / no_grasp / no_ik: the next look would see the same
+    (perception_miss / no_grasp / no_ik / planning_failure: the next look would see the same
     scene), or after MAX_CONSECUTIVE_FAILURES failed executions in a row.
     """
     hooks = hooks or TrialHooks()
@@ -446,7 +575,7 @@ def run_clearing(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -
         res = _new_result(seed, cfg, sc)
         held = pick_attempt(sc, cfg, rng, hooks, res)
         out.attempts.append(res)
-        if res.outcome in ("perception_miss", "no_grasp", "no_ik"):
+        if res.outcome in ("perception_miss", "no_grasp", "no_ik", "planning_failure"):
             out.stop_reason = res.outcome
             break
         if held is not None:
