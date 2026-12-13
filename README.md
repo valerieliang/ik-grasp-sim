@@ -4,7 +4,8 @@ RGB-D pick-and-place with a simulated Franka Panda in MuJoCo, built from
 classical parts: depth perception, antipodal grasp sampling, damped
 least-squares IK and joint position control. The full plan is in
 [docs/PROPOSAL.md](docs/PROPOSAL.md). This README covers **milestone 1** and
-**milestone 2** (piled clutter, segmentation and YCB objects).
+**milestone 2** (piled clutter, segmentation and YCB objects) and
+**milestone 3** (collision-checked motion planning).
 
 ![Panda picking a tall box from four objects](docs/media/clutter_success.gif)
 
@@ -54,6 +55,61 @@ The YCB data is not in the repository (`data/` is gitignored). Rebuild it with
 `python -I scripts/prepare_ycb.py` (about 15 minutes, mostly convex
 decomposition). Without it, the YCB tests skip and the primitive experiments
 run as before.
+
+## Milestone 3: collision-checked motion
+
+| Part | Implementation | File |
+|---|---|---|
+| Collision checker | Each arm link becomes a set of spheres (capsules along their axis, boxes in cells). A configuration is free when every sphere is farther than its radius plus a margin from every point of the fused cloud. The planner sees only what the cameras saw, so the margin (15 mm in free space, 4 mm for the final approach) has to cover surfaces nobody observed. The table is checked as a plane | [planning.py](ik_grasp_sim/planning.py) |
+| RRT-Connect | Written from scratch, with random shortcut smoothing; a single-tree `rrt` is the ablation | [planning.py](ik_grasp_sim/planning.py) |
+| Collision-aware grasp choice | For each candidate grasp the straight approach and lift are checked against every object except the one being grasped. A grasp that fails is retried with up to 8 other IK postures (random seeds) before being rejected | [pick.py](ik_grasp_sim/pick.py) |
+| New outcome | `planning_failure`: IK solutions existed, but each was rejected by the collision check or had no free-space path | [pick.py](ik_grasp_sim/pick.py) |
+| `pillars` layout | Two wide blocks (14 x 14 x 28 cm, too wide for the hand) stand between the robot and 3 objects | [scene.py](ik_grasp_sim/scene.py) |
+| OMPL | OMPL's RRTConnect (2.x bindings, tested with 2.0.3) on the same checker, with the same 0.35 rad step and the same shortcut smoothing, as a reference for the from-scratch planner. There is no Windows wheel, so it runs on Linux or WSL and is skipped elsewhere | [planning.py](ik_grasp_sim/planning.py) |
+
+`TrialConfig.planner` picks the behaviour: `straight` (milestone 1, the default,
+so earlier results are unchanged), `straight_checked` (same motion, but
+grasps whose motion hits the cloud are rejected), `rrt`, `rrt_connect` and
+`ompl`. Results are in [results/planning.md](results/planning.md). To reproduce
+them, including OMPL, run this in Linux or WSL:
+
+```bash
+pip install -r requirements.txt ompl
+python -I scripts/run_planning.py --trials 50
+```
+
+Without OMPL the script runs the other four planners. Planning stops on a time
+limit and OMPL draws its own random numbers, so results can differ by a few
+trials between runs and platforms.
+
+### What the experiment found (50 paired trials per cell)
+
+| layout | straight | straight_checked | rrt | rrt_connect | ompl |
+|---|---|---|---|---|---|
+| pillars, 3 objects | 52% [39, 65] | 58% [44, 71] | 60% [46, 72] | 62% [48, 74] | 62% [48, 74] |
+| pile, 8 objects | 96% [87, 99] | 84% [71, 92] | 84% [71, 92] | 84% [71, 92] | 84% [71, 92] |
+
+- **Checking turns most collisions into refusals, not successes.** Behind the
+  pillars, the straight motion collides 24 times in 50. With `rrt_connect` that
+  falls to 2, but 17 trials end in `planning_failure` instead. The success gain
+  is within the confidence intervals.
+- **Free-space search rarely mattered.** The straight joint-space line from home
+  to the pregrasp was seldom blocked, so the sampled planners add only a few
+  points over the checked straight line. Most failures come from the final
+  approach and the arm posture, which is why trying other IK postures helps.
+- **The from-scratch RRT-Connect matches OMPL** on success, grasps rejected and
+  median path length (1.66 rad in piles, 1.81 rad behind pillars).
+- **In piles the checker hurts** (96% to 84%). With 4 mm clearance around fingers
+  that must reach between touching objects, it rejects approaches that in fact
+  succeed. The cloud is also partial, so it is conservative in some places and
+  blind in others. The cameras crop at 30 cm, so scenery taller than that is
+  invisible to the checker (a taller version of the pillars confirmed this: the
+  checker called paths free and the arm hit the pillars).
+- Planning is cheap: a median of under 0.1 s per trial.
+
+Next steps this points to: a tuned or learned clearance per link instead of one
+margin, a second look from the wrist camera, and an obstacle that actually
+blocks the home-to-pregrasp motion to exercise the planners.
 
 ## Highlights
 
