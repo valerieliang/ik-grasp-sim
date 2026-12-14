@@ -45,6 +45,10 @@ def caption_for(seed, cfg: TrialConfig) -> str:
              "depth noise" if cfg.depth_noise else "no noise"]
     if cfg.pose_noise:
         parts.append(f"{cfg.pose_noise * 1000:.0f} mm pose error")
+    if cfg.controller != "servo":
+        parts.append(f"{cfg.controller} control")
+    if cfg.force_stop:
+        parts.append(f"{cfg.force_stop:.0f} N force stop")
     if cfg.layout == "pile":
         parts.insert(1, "pile")
     if cfg.object_set != "primitive":
@@ -61,6 +65,10 @@ def main():
     ap.add_argument("--cameras", type=int, default=3, choices=[1, 2, 3])
     ap.add_argument("--no-noise", action="store_true")
     ap.add_argument("--pose-noise", type=float, default=0.0, help="grasp position error in metres")
+    ap.add_argument("--controller", default="servo", choices=["servo", "impedance"],
+                    help="impedance: torque control, compliant from the approach onwards")
+    ap.add_argument("--force-stop", type=float, default=0.0,
+                    help="stop the approach above this contact force in newtons (0 = never)")
     ap.add_argument("--object-set", default="primitive",
                     choices=["primitive", "ycb", "ycb_seen", "ycb_heldout"],
                     help="where random objects come from (ycb needs: python -I scripts/prepare_ycb.py)")
@@ -78,6 +86,7 @@ def main():
     cfg = TrialConfig(n_objects=args.objects, n_cameras=args.cameras,
                       depth_noise=not args.no_noise, pose_noise=args.pose_noise,
                       layout=args.layout,
+                      controller=args.controller, force_stop=args.force_stop,
                       object_set=args.object_set,
                       segmenter=args.segmenter or ("convex" if args.layout == "pile" else "euclidean"))
     out = args.out or os.path.join("clips", f"seed{args.seed}.gif")
