@@ -114,6 +114,8 @@ class TrialResult:
     force_stop: float = 0.0
     peak_force: float = float("nan")  # N, largest contact force on the robot during the approach
     stopped_early: bool = False  # the force stop ended the approach
+    t_free: float = 0.0  # wall-clock seconds inside the free-space planner, within t_plan
+    motion_s: float = 0.0  # simulated seconds from leaving home to the end of the hold
 
 
 @dataclass
@@ -347,6 +349,7 @@ def _plan_motion(cfg: TrialConfig, checker, pts, others_cache, perc, grasp: Gras
         return motion
     motion, stats = planning.plan_motion(HOME_Q, path[0], checker, rng, method=cfg.planner,
                                          max_time=cfg.plan_time_limit)
+    res.t_free += stats.time
     res.plan_checks += stats.checks
     res.plan_nodes += stats.nodes
     if motion is None:
@@ -465,6 +468,7 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
     tgt_start = sc.obj_pos(tgt) if tgt is not None else None
 
     t0 = time.perf_counter()
+    sim_t0 = sc.data.time
     ex = Executor(sc, hooks.on_step, cfg.controller)
     collided = [False]
 
@@ -511,6 +515,7 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
     ex.hold(1.0, 0.0)
     held_after_hold = held()
     res.t_execute = time.perf_counter() - t0
+    res.motion_s = float(sc.data.time - sim_t0)
     if tgt is not None:
         res.lift_height = float(sc.obj_pos(tgt)[2] - z0[tgt])
 
