@@ -4,8 +4,9 @@ RGB-D pick-and-place with a simulated Franka Panda in MuJoCo, built from
 classical parts: depth perception, antipodal grasp sampling, damped
 least-squares IK and joint position control. The full plan is in
 [docs/PROPOSAL.md](docs/PROPOSAL.md). This README covers **milestone 1** and
-**milestone 2** (piled clutter, segmentation and YCB objects) and
-**milestone 3** (collision-checked motion planning).
+**milestone 2** (piled clutter, segmentation and YCB objects),
+**milestone 3** (collision-checked motion planning) and
+**milestone 4** (torque control and Cartesian impedance).
 
 ![Panda picking a tall box from four objects](docs/media/clutter_success.gif)
 
@@ -111,6 +112,49 @@ Next steps this points to: a tuned or learned clearance per link instead of one
 margin, a second look from the wrist camera, and an obstacle that actually
 blocks the home-to-pregrasp motion to exercise the planners.
 
+## Milestone 4: torque control and impedance
+
+| Part | Implementation | File |
+|---|---|---|
+| Torque control | The seven arm servos become torque motors with the Franka torque limits, after the scene has settled, so both controllers start from identical scenes. Free-space motion uses a stiff joint-space computed-torque tracker | [control.py](ik_grasp_sim/control.py) |
+| Cartesian impedance | From the approach onwards the hand behaves like a damped spring: 100 N/m sideways, 1000 N/m along the approach, 10 Nm/rad in rotation, with a weak posture spring in the null space | [control.py](ik_grasp_sim/control.py) |
+| Force stop | The approach ends when the net contact force on the robot passes a threshold for 3 steps; the hand closes where it is | [pick.py](ik_grasp_sim/pick.py) |
+
+`TrialConfig.controller` is `servo` (the default, so earlier results are
+unchanged) or `impedance`, and `TrialConfig.force_stop` is a threshold in
+newtons (0 = off). The stiffness was chosen on seeds 100 to 159; stiffness that
+was equal in every direction did worse there. Results are in
+[results/compliance.md](results/compliance.md):
+
+```powershell
+.venv\Scripts\python scripts\run_compliance.py --trials 100
+```
+
+### What the experiment found (100 paired trials per cell)
+
+Success, and the median peak contact force over the approaches that touched
+something, when the grasp is offset sideways by 20 mm:
+
+| layout | servo | servo + 20 N stop | impedance | impedance + 20 N stop |
+|---|---|---|---|---|
+| spread, 4 objects | 74%, 254 N | 55%, 108 N | 79%, 110 N | 56%, 87 N |
+| pile, 8 objects | 70%, 156 N | 51%, 51 N | 75%, 55 N | 51%, 51 N |
+
+- **Impedance lowers impact forces without costing success.** At 20 mm its
+  median peak is less than half the servo's. It succeeds a little more often
+  (9 won / 4 lost spread, 10 / 5 in piles), but that difference is not
+  significant (p = 0.27 and 0.30).
+- **Up to 10 mm, the controller hardly matters for success**, which stays at
+  90% or more for both without the force stop.
+- **The force stop hurts.** At 20 mm it loses about 20 points under either
+  controller (p < 0.0001). A finger that lands on top of an object trips it,
+  and closing right there grabs nothing. Using it would need a reaction such as
+  lifting, shifting and trying again.
+- **The forces are still high** for light objects. They are impact spikes
+  against stiff simulated contacts, read from the simulator without sensor
+  noise, so compare them between columns rather than with a real arm. They
+  cover the approach only, not the fingers snapping shut.
+
 ## Highlights
 
 | Piled objects, convex segmentation | YCB pile | Clearing the table |
@@ -152,6 +196,8 @@ corner and in the terminal.
 | `--cameras 1` | 1, 2 or 3 cameras; with 1 you can see the cloud only covers one side, so no grasp is found |
 | `--no-noise` | turn off the depth noise |
 | `--pose-noise 0.01` | offset the executed grasp by 1 cm |
+| `--controller impedance` | torque control, compliant from the approach onwards (default `servo`) |
+| `--force-stop 20` | stop the approach above 20 N of contact force |
 | `--layout pile` | drop the objects into a touching pile |
 | `--object-set ycb` | draw objects from the 15 YCB scans (`primitive`, `ycb`, `ycb_seen`, `ycb_heldout`; needs `data/ycb`) |
 | `--clear` | keep picking until the table is clear: each object is carried to a virtual bin, then the scene is sensed again |
@@ -199,7 +245,9 @@ show, then run it. Clips go to `docs/media/`.
 
 Each experiment script writes a CSV (one row per trial) and a Markdown table
 to `results/`: `run_baseline.py` makes `baseline.*` (milestone 1) and
-`run_clutter.py` makes `clutter.*` and `run_ycb.py` makes `ycb.*` (milestone 2). `--summarise-only` rebuilds
+`run_clutter.py` makes `clutter.*` and `run_ycb.py` makes `ycb.*` (milestone 2),
+`run_planning.py` makes `planning.*` (milestone 3) and `run_compliance.py`
+makes `compliance.*` (milestone 4). `--summarise-only` rebuilds
 the tables from the CSV. They use 4 worker processes by default (`--workers`).
 
 ## Milestone 1 results
@@ -430,5 +478,5 @@ Pooled over depth-noise settings. Objects are attributed by ground truth.
   picking.
 - Grasping thin, flat objects (marker, screwdriver): needs a sampler that
   can grasp from the side or slide a finger under, or a different hand.
-- Motion planning and impedance control belong to milestones 3 and 4 (see
-  the proposal).
+- Motion planning and impedance control came later, in milestones 3 and 4
+  (above).
