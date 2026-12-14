@@ -1,5 +1,9 @@
-"""One open-loop pick trial: sense, segment, sample grasps, solve IK, execute
-with joint position servos, and label the outcome.
+"""One open-loop pick trial: sense, segment, sample grasps, solve IK, execute,
+and label the outcome.
+
+The arm runs on joint position servos (milestones 1 to 3) or on torque control
+with Cartesian impedance from the approach onwards, and the approach can stop on
+contact force (milestone 4, see control.py).
 
 The planner side only sees the point cloud and the table plane. With
 planner="straight" (milestone 1) the arm links are checked against the table
@@ -29,6 +33,7 @@ import mujoco
 import numpy as np
 
 from .camera import Cameras, DepthNoise, backproject
+from .control import contact_force, make_arm
 from .grasp import APPROACH_DIST, Grasp, sample_grasps
 from .ik import IKSolver
 from .perception import Cloud, perceive, score_segmentation
@@ -41,6 +46,7 @@ SUCCESS_HEIGHT = 0.08
 MAX_GRASPS_TRIED = 25
 PLAN_BUDGET = 40.0  # seconds of collision checking and planning per pick attempt
 N_ALT_SOLUTIONS = 8  # extra pregrasp postures tried per grasp when collisions are checked
+FORCE_STOP_STEPS = 3  # physics steps over the threshold before the approach stops
 
 
 @dataclass
@@ -58,6 +64,8 @@ class TrialConfig:
     # "rrt" / "rrt_connect" / "ompl": checked approach plus a sampled free-space path.
     planner: str = "straight"
     plan_time_limit: float = 2.0  # seconds per free-space planning call
+    controller: str = "servo"  # "servo" or "impedance" (see control.py)
+    force_stop: float = 0.0  # newtons; stop the approach above this contact force (0 = never)
 
 
 @dataclass
@@ -102,6 +110,10 @@ class TrialResult:
     t_ik: float = 0.0  # the whole grasp search, including t_plan
     t_plan: float = 0.0  # collision checking and free-space planning inside t_ik
     t_execute: float = 0.0
+    controller: str = "servo"
+    force_stop: float = 0.0
+    peak_force: float = float("nan")  # N, largest contact force on the robot during the approach
+    stopped_early: bool = False  # the force stop ended the approach
 
 
 @dataclass
@@ -213,8 +225,9 @@ def plan_pick(scene: Scene, grasp: Grasp, ik: IKSolver, rng, n_approach=6, accep
 
 
 class Executor:
-    def __init__(self, scene: Scene, on_step=None):
+    def __init__(self, scene: Scene, on_step=None, controller="servo"):
         self.sc = scene
+        self.arm = make_arm(controller, scene)
         self.on_step = on_step
         self.m, self.d = scene.model, scene.data
         self.dt = self.m.opt.timestep
@@ -250,12 +263,16 @@ class Executor:
                 return True
         return False
 
-    def move(self, waypoints, duration, gripper, watch=None, by_length=False):
+    def move(self, waypoints, duration, gripper, watch=None, by_length=False, stop_force=0.0):
         """Track joint waypoints with min-jerk timing; watch(t) runs each step.
 
         By default every segment takes the same time. With by_length=True the
         time is shared in proportion to segment length, so a planned path with
         uneven edges is traversed at one smooth speed profile.
+
+        With stop_force > 0 the motion ends once the contact force has stayed
+        above it for FORCE_STOP_STEPS steps, and the arm is commanded to stay
+        where it is. Returns True when that happened.
         """
         waypoints = np.asarray(waypoints)
         n_seg = len(waypoints) - 1
@@ -263,6 +280,7 @@ class Executor:
         if by_length:
             cum = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(waypoints, axis=0), axis=1))])
             cum = cum / max(cum[-1], 1e-9) * n_seg
+        over = 0
         for k in range(steps):
             s = min_jerk((k + 1) / steps) * n_seg
             if by_length:
@@ -272,23 +290,29 @@ class Executor:
             else:
                 i = min(int(s), n_seg - 1)
                 q = waypoints[i] + (s - i) * (waypoints[i + 1] - waypoints[i])
-            self.d.ctrl[:7] = q
+            self.arm.command(q)
             self.d.ctrl[7] = gripper
             mujoco.mj_step(self.m, self.d)
             if self.on_step:
                 self.on_step()
             if watch:
                 watch()
+            if stop_force > 0:
+                over = over + 1 if contact_force(self.sc) > stop_force else 0
+                if over >= FORCE_STOP_STEPS:
+                    self.arm.command(self.d.qpos[self.sc.arm_qpos_adr].copy())
+                    return True
+        return False
 
     def hold(self, duration, gripper):
-        q = self.d.ctrl[:7].copy()
+        q = self.arm.q_des.copy()
         self.move([q, q], duration, gripper)
 
 
 def _new_result(seed: int, cfg: TrialConfig, sc: Scene) -> TrialResult:
     res = TrialResult(seed, cfg.n_objects, cfg.n_cameras, cfg.depth_noise, cfg.pose_noise, "",
                       layout=cfg.layout, segmenter=cfg.segmenter, object_set=cfg.object_set,
-                      planner=cfg.planner)
+                      planner=cfg.planner, controller=cfg.controller, force_stop=cfg.force_stop)
     res.scene_objects = "+".join(o.name for o in sc.objects)
     return res
 
@@ -441,7 +465,7 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
     tgt_start = sc.obj_pos(tgt) if tgt is not None else None
 
     t0 = time.perf_counter()
-    ex = Executor(sc, hooks.on_step)
+    ex = Executor(sc, hooks.on_step, cfg.controller)
     collided = [False]
 
     def watch_approach():
@@ -459,8 +483,18 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
         peak_speed = 1.6  # rad/s, a min-jerk profile peaks at 1.875x the mean
         ex.move(motion, max(2.0, 1.875 * planning.path_length(motion) / peak_speed), FINGER_MAX,
                 watch_approach, by_length=True)
+    peak = [0.0]
+
+    def watch_descent():
+        watch_approach()
+        peak[0] = max(peak[0], contact_force(sc))
+
+    ex.arm.set_compliant(True)
     phase("approach")
-    ex.move(path, 1.2, FINGER_MAX, watch_approach)
+    res.stopped_early = ex.move(path, 1.2, FINGER_MAX, watch_descent, stop_force=cfg.force_stop)
+    if res.stopped_early:
+        lift = [ex.arm.q_des] + lift[1:]
+    res.peak_force = peak[0]
     phase("close gripper")
     ex.hold(0.8, 0.0)
     phase("lift")
@@ -552,7 +586,7 @@ def run_clearing(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -
     rng = np.random.default_rng(seed + 1_000_003)
     sc = make_scene(cfg.n_objects, seed, object_names=cfg.object_names, layout=cfg.layout,
                     object_set=cfg.object_set)
-    ex = Executor(sc, hooks.on_step)
+    ex = Executor(sc, hooks.on_step, cfg.controller)
     ik = IKSolver(sc.model)
     sol = ik.solve(BIN_POS, BIN_ROT, q_seed=HOME_Q, rng=rng, restarts=4)
     if not sol.success:
@@ -578,6 +612,7 @@ def run_clearing(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -
         if res.outcome in ("perception_miss", "no_grasp", "no_ik", "planning_failure"):
             out.stop_reason = res.outcome
             break
+        ex.arm.set_compliant(False)  # stiff again for the free-space motions
         if held is not None:
             fails = 0
             phase("carry to bin")

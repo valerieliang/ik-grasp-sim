@@ -37,7 +37,8 @@ def _job(args):
         return asdict(
             TrialResult(seed, cfg.n_objects, cfg.n_cameras, cfg.depth_noise, cfg.pose_noise,
                         f"error:{type(e).__name__}", layout=cfg.layout, segmenter=cfg.segmenter,
-                        object_set=cfg.object_set, planner=cfg.planner)
+                        object_set=cfg.object_set, planner=cfg.planner,
+                        controller=cfg.controller, force_stop=cfg.force_stop)
         )
 
 
@@ -76,6 +77,8 @@ def read_csv(path: str) -> list[dict]:
         r.setdefault("segmenter", "euclidean")
         r.setdefault("object_set", "primitive")
         r.setdefault("planner", "straight")
+        r.setdefault("controller", "servo")
+        r["force_stop"] = float(r.get("force_stop", 0.0))
     return rows
 
 
@@ -94,9 +97,19 @@ def _pct(k, n):
     return f"{100 * k / n:.0f}% [{100 * lo:.0f}, {100 * hi:.0f}]"
 
 
+def _motion_label(r):
+    """Planner, plus the controller and force stop when they are not the defaults."""
+    label = r["planner"]
+    if r.get("controller", "servo") != "servo":
+        label += f" + {r['controller']}"
+    if float(r.get("force_stop", 0.0)) > 0:
+        label += f" + stop {float(r['force_stop']):.0f} N"
+    return label
+
+
 def _cell_key(r):
     return (r["object_set"], r["layout"], r["segmenter"], r["n_objects"], r["n_cameras"],
-            r["depth_noise"], r["pose_noise"], r["planner"])
+            r["depth_noise"], r["pose_noise"], _motion_label(r))
 
 
 def summarise(rows: list[dict]) -> str:
