@@ -1,3 +1,4 @@
+import mujoco
 import numpy as np
 import pytest
 
@@ -331,3 +332,80 @@ def test_ompl_reference_planner_finds_a_collision_free_path():
     assert path is not None and stats.ok
     assert checker.path_free(path)
     assert np.allclose(path[0], HOME_Q) and np.allclose(path[-1], goal)
+
+
+# Milestone 4: torque control, Cartesian impedance and force stop
+
+
+def _reach(controller, compliant):
+    """Move from home to a pose 29 cm away; return (worst joint error, final TCP error in m)."""
+    from ik_grasp_sim.pick import Executor
+
+    sc = make_scene(1, seed=3, object_names=["cube"])
+    ik = IKSolver(sc.model)
+    tcp, rot = ik.fk(HOME_Q)
+    goal = ik.solve(tcp + np.array([0.15, 0.15, -0.2]), rot).q
+    ex = Executor(sc, controller=controller)
+    ex.arm.set_compliant(compliant)
+    errors = []
+    ex.move([HOME_Q, goal], 2.0, 0.04,
+            lambda: errors.append(np.abs(sc.data.qpos[sc.arm_qpos_adr] - ex.arm.q_des).max()))
+    ex.hold(1.0, 0.04)
+    return max(errors), np.linalg.norm(ik.fk(sc.data.qpos[sc.arm_qpos_adr])[0] - ik.fk(goal)[0])
+
+
+def test_torque_control_tracks_a_reference():
+    worst, final = _reach("impedance", compliant=False)
+    assert worst < 0.01 and final < 1e-3, (worst, final)
+    worst, final = _reach("impedance", compliant=True)
+    assert worst < 0.1 and final < 3e-3, (worst, final)
+
+
+def test_impedance_gives_way_where_the_servo_holds():
+    """Push sideways on the hand: the compliant arm yields like its spring, the servo does not."""
+    from ik_grasp_sim.control import STIFFNESS, make_arm
+
+    moved = {}
+    for name in ("servo", "impedance"):
+        sc = make_scene(1, seed=3, object_names=["cube"])
+        arm = make_arm(name, sc)
+        arm.set_compliant(True)
+        hand = sc.model.body("hand").id
+        start = sc.data.site_xpos[sc.tcp_site].copy()
+        sideways = sc.data.site_xmat[sc.tcp_site].reshape(3, 3)[:, 1].copy()
+        for _ in range(1500):
+            sc.data.xfrc_applied[hand, :3] = 5.0 * sideways
+            arm.command(HOME_Q)
+            mujoco.mj_step(sc.model, sc.data)
+        moved[name] = float((sc.data.site_xpos[sc.tcp_site] - start) @ sideways)
+    assert moved["servo"] < 0.005, moved
+    assert 0.3 * 5.0 / STIFFNESS[1] < moved["impedance"] < 2 * 5.0 / STIFFNESS[1], moved
+
+
+def test_force_stop_ends_a_descent_into_the_table():
+    from ik_grasp_sim.control import contact_force
+    from ik_grasp_sim.pick import Executor
+
+    for controller in ("servo", "impedance"):
+        sc = make_scene(1, seed=3, object_names=["cube"])
+        ik = IKSolver(sc.model)
+        down = np.array([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]])
+        above = ik.solve(np.array([0.45, -0.3, 0.10]), down).q
+        below = ik.solve(np.array([0.45, -0.3, -0.05]), down, q_seed=above).q
+        ex = Executor(sc, controller=controller)
+        ex.move([HOME_Q, above], 2.0, 0.04)
+        assert contact_force(sc) == 0
+        ex.arm.set_compliant(True)
+        assert ex.move([above, below], 1.5, 0.04, stop_force=20.0), controller
+        assert ik.fk(sc.data.qpos[sc.arm_qpos_adr])[0][2] > -0.02, controller
+        ex.hold(0.5, 0.04)
+        assert contact_force(sc) < 40.0, controller
+
+
+@pytest.mark.parametrize("force_stop", [0.0, 20.0])
+def test_impedance_pick_succeeds_and_starts_from_the_same_scene(force_stop):
+    res = run_trial(0, TrialConfig(n_objects=1, n_cameras=3, controller="impedance", force_stop=force_stop))
+    base = run_trial(0, TrialConfig(n_objects=1, n_cameras=3))
+    assert res.outcome == base.outcome == "success"
+    assert res.grasp_score == base.grasp_score and not res.stopped_early
+    assert res.controller == "impedance" and res.force_stop == force_stop

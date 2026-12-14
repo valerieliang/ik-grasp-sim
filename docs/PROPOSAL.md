@@ -1,6 +1,6 @@
 # Proposal: RGB-D pick-and-place with a simulated Franka Panda
 
-Status: milestones 1 to 3 are built and tested (see README.md). This document
+Status: milestones 1 to 4 are built and tested (see README.md). This document
 proposes the full simulated project and lists the physical arm as a stretch.
 
 ## 1. Question and claim
@@ -53,7 +53,7 @@ wrapper is listed under extras.
 1. Done: scene, perception, sampler, IK, open-loop picks, baseline table.
 2. Done: YCB meshes, piled clutter, normal-based region growing.
 3. Done: RRT-Connect, OMPL baseline (Linux or WSL), collision-checked motion.
-4. Torque control and Cartesian impedance, force-stop approach. About 1 week.
+4. Done: torque control and Cartesian impedance, force-stop approach.
 5. Full evaluation grid, failure figures, write-up. About 1 week.
 6. Stretch A (simulated): demos from the classical stack, ACT or diffusion
    policy via LeRobot, same-seed comparison. About 2 weeks.
