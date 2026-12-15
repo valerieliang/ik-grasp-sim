@@ -34,7 +34,7 @@ import numpy as np
 
 from .camera import Cameras, DepthNoise, backproject
 from .control import contact_force, make_arm
-from .grasp import APPROACH_DIST, Grasp, sample_grasps
+from .grasp import APPROACH_DIST, Grasp, prefer_closing, sample_grasps
 from .ik import IKSolver
 from .perception import Cloud, perceive, score_segmentation
 from . import planning
@@ -66,6 +66,9 @@ class TrialConfig:
     plan_time_limit: float = 2.0  # seconds per free-space planning call
     controller: str = "servo"  # "servo" or "impedance" (see control.py)
     force_stop: float = 0.0  # newtons; stop the approach above this contact force (0 = never)
+    # Preferred closing direction of the hand, degrees from world x (None = no preference).
+    # For consistent demonstrations (stretch A); see grasp.prefer_closing.
+    closing_yaw: float | None = None
 
 
 @dataclass
@@ -158,14 +161,16 @@ def _robot_touches_table(scene: Scene, data: mujoco.MjData, q) -> bool:
     return False
 
 
-def plan_pick(scene: Scene, grasp: Grasp, ik: IKSolver, rng, n_approach=6, accept=None, n_alt=0):
+def plan_pick(scene: Scene, grasp: Grasp, ik: IKSolver, rng, n_approach=6, accept=None, n_alt=0,
+              closing_yaw=None):
     """Joint waypoints for pregrasp, straight-line approach and straight lift.
 
     By default the arm posture is whatever IK finds from home. When `accept`
     is given it is called with (path, lift) for each candidate and must return
     True for the plan to be used; after the home-seeded solutions are
     exhausted, up to n_alt more pregrasp solutions are drawn from random seeds,
-    so a posture that clears the clutter can be found.
+    so a posture that clears the clutter can be found. With closing_yaw the
+    hand is turned to point its closing axis that way, not the way nearer home.
     """
     check = mujoco.MjData(scene.model)
     check.qpos[:] = scene.data.qpos
@@ -180,12 +185,17 @@ def plan_pick(scene: Scene, grasp: Grasp, ik: IKSolver, rng, n_approach=6, accep
         if res.success:
             options.append((np.abs(res.q - HOME_Q).sum(), r, res.q))
     options.sort(key=lambda o: o[0])
+    if closing_yaw is not None:
+        want = np.array([np.cos(np.radians(closing_yaw)), np.sin(np.radians(closing_yaw))])
+        options.sort(key=lambda o: -(o[1][:2, 1] @ want))
     candidates = [(r, q) for _, r, q in options]
 
     def alternatives():
         seen = [q for _, q in candidates]
         for _ in range(n_alt):
             r = (rot, flipped)[rng.integers(2)]
+            if closing_yaw is not None:
+                r = options[0][1] if options else r
             res = ik.solve(pre, r, q_seed=HOME_Q + rng.normal(scale=0.9, size=7), rng=rng, restarts=0)
             if res.success and all(np.abs(res.q - q).max() > 0.15 for q in seen):
                 seen.append(res.q)
@@ -409,6 +419,8 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
 
     t0 = time.perf_counter()
     grasps = sample_grasps(perc, rng)
+    if cfg.closing_yaw is not None:
+        grasps = prefer_closing(grasps, cfg.closing_yaw)
     res.t_grasp = time.perf_counter() - t0
     res.n_grasps = len(grasps)
     if not grasps:
@@ -442,7 +454,7 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
 
         rej0 = res.n_rej_approach + res.n_rej_motion
         plan = plan_pick(sc, g, ik, rng, accept=accept if checker is not None else None,
-                         n_alt=N_ALT_SOLUTIONS if checker is not None else 0)
+                         n_alt=N_ALT_SOLUTIONS if checker is not None else 0, closing_yaw=cfg.closing_yaw)
         if plan:
             res.n_ik_ok += 1
             motion = found[-1] if found else None

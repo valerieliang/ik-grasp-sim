@@ -113,6 +113,26 @@ def _antipodal_pairs(cl: Cluster, tree: cKDTree, rng, n_samples):
     return out
 
 
+def prefer_closing(grasps: list[Grasp], yaw_deg: float, tolerance_deg: float = 10.0,
+                   limit: int = 12) -> list[Grasp]:
+    """Move grasps closing along one horizontal direction to the front.
+
+    At most `limit` grasps within the tolerance come first, in score order;
+    everything else follows in score order. The limit leaves the planner tries
+    for other directions when the collision check rejects the preferred ones.
+    The hand is symmetric, so a direction and its opposite are the same here.
+    """
+    want = np.array([np.cos(np.radians(yaw_deg)), np.sin(np.radians(yaw_deg))])
+    min_cos = np.cos(np.radians(tolerance_deg))
+
+    def matches(g):
+        y = g.rot[:2, 1]
+        return abs(y @ want) >= min_cos * np.linalg.norm(y)
+
+    first = [i for i, g in enumerate(grasps) if matches(g)][:limit]
+    return [grasps[i] for i in first] + [g for i, g in enumerate(grasps) if i not in set(first)]
+
+
 def sample_grasps(
     perc: PerceptionResult,
     rng: np.random.Generator,
