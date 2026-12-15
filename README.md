@@ -7,7 +7,9 @@ least-squares IK and joint position control. The full plan is in
 **milestone 2** (piled clutter, segmentation and YCB objects),
 **milestone 3** (collision-checked motion planning),
 **milestone 4** (torque control and Cartesian impedance) and
-**milestone 5** (the [full evaluation](#milestone-5-the-full-evaluation)).
+**milestone 5** (the [full evaluation](#milestone-5-the-full-evaluation)) and
+the first step of **stretch A** (a [one-object check](#stretch-a-learned-policy-one-object-check)
+of an imitation-learning policy).
 
 ![Panda picking a tall box from four objects](docs/media/clutter_success.gif)
 
@@ -262,6 +264,64 @@ How to read the numbers: intervals on pooled figures resample scenes, not
 trials, because each scene appears in many cells. Planning has wall-clock
 limits and OMPL draws its own random numbers, so a rerun can differ by a few
 trials. Everything is simulation, with estimated object masses.
+
+## Stretch A: learned policy, one-object check
+
+Question: can ACT (action chunking transformer, via LeRobot), trained on demos
+from the classical stack, pick one object in this simulation at all? The plan,
+steps and decision thresholds are in [docs/STRETCH_A_CHECK.md](docs/STRETCH_A_CHECK.md).
+
+**Setup.** One object (`018_plum`, dropped alone), 50 demos from successful
+classical-stack trials (seeds 20000 to 20049, so they never overlap the test
+scenes). The policy sees the three fixed cameras as RGB at 320x240, the 7 joint
+angles and the finger width, and outputs joint targets and a gripper command at
+20 Hz. It gets **no depth**, so it sees less than the classical stack does.
+ACT ran with default settings (ResNet-18, batch 8). Success uses the grid's
+rule (lifted 8 cm, held 1 s, both pads touching) at any time within 12 s.
+
+**Checks along the way**
+
+- Replaying 10 recorded action sequences in fresh scenes: 10 of 10 succeeded,
+  so the recording and the 20 Hz rate are sound.
+- A plum is round, so grasp yaw was close to random between demos (std 28°).
+  A demo-only closing-direction preference (`TrialConfig.closing_yaw`, off by
+  default so the grid is unchanged) cut the spread to 15°, with 43 of 50 demos
+  within 10° of one direction. The classical stack still succeeds 50 of 50.
+- Overfitting 5 demos and running on those scenes: 5 of 5.
+
+**Result** on test seeds 7000 to 7049 ([results/policy_check.md](results/policy_check.md)):
+
+| Method | Successes of 50 | 95% Wilson interval | Still held at the end |
+|---|---|---|---|
+| ACT, 30,000 steps | 38 | 63 to 86% | 32 |
+| ACT, 100,000 steps | 37 | 60 to 84% | 31 |
+| Classical stack, same seeds and closing preference | 50 | 93 to 100% | |
+
+Both checkpoints clear the pre-set bar of 30 of 50, so the decision is to go on
+to the full comparison (more objects, then clutter).
+
+- **More training did not help.** The two checkpoints are one trial apart.
+- **Failures are scene-specific.** Eight seeds fail in both runs (7013, 7020,
+  7022, 7025, 7029, 7045, 7048, 7049). In the 30k run, 8 of 12 failures never
+  lifted the plum (5 never touched it) and 4 lifted it 9 to 14 cm without
+  holding it for a second.
+- **Some successes do not last:** 6 of the 38 and 6 of the 37 dropped the plum
+  again before the 12 s ended.
+- **Caveats:** RGB only against the classical stack's depth; one object, one
+  layout and a preferred closing direction; 50 trials leave an interval of
+  about 23 points; the classical 50 of 50 uses test scenes that also informed
+  the 12-grasp fallback.
+
+Reproduce it in a separate Python 3.12 environment (LeRobot needs 3.12):
+
+```powershell
+py -3.12 -m venv .venv-learn
+.venv-learn\Scripts\python -m pip install -r requirements-learn.txt
+```
+
+Scripts: `scripts/record_demos.py` (demos), `scripts/make_lerobot_dataset.py`
+(dataset), `scripts/plot_demo_grasps.py` (yaw check) and
+`scripts/eval_policy.py` (the table above).
 
 ## Highlights
 
@@ -586,4 +646,5 @@ Pooled over depth-noise settings. Objects are attributed by ground truth.
 - Grasping flat or thin objects (boxes lying down, the marker): needs a sampler
   that can grasp from the side or slide a finger under, or a different hand.
 - A planner comparison on scenes where the straight path is blocked.
-- The learned-policy comparison (stretch A of the proposal).
+- The rest of stretch A: the one-object check passed, but the full
+  comparison (more objects, clutter, held-out objects) has not been run.
