@@ -1,0 +1,10 @@
+# Stretch A (imitation learning), Python 3.12, in its own virtualenv:
+#   py -3.12 -m venv .venv-learn
+#   .venv-learn/Scripts/python -m pip install -r requirements-learn.txt
+# The extra index gives the CUDA build of PyTorch; the default one on Windows is CPU-only.
+--extra-index-url https://download.pytorch.org/whl/cu132
+-r requirements.txt
+lerobot[training]==0.7.1
+torch==2.15.0+cu132
+torchvision==0.29.2+cu132
+mujoco==4.1.0  # the version the demos were recorded with
