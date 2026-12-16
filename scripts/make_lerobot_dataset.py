@@ -2,8 +2,8 @@
 
     .venv-learn/Scripts/python -I scripts/make_lerobot_dataset.py
 
-Reads the .npz demos written by scripts/record_demos.py, in seed order, and
-writes a dataset with the images saved as PNG (no video encoding, so no
+Reads the .npz demos written by scripts/record_demos.py from one or more folders
+(--demos; folder by folder, each in seed order) and writes a dataset with the images saved as PNG (no video encoding, so no
 ffmpeg). --episodes 5 takes the first five only, for the overfitting check.
 """
 
@@ -29,15 +29,19 @@ JOINTS = [f"joint{i}" for i in range(1, 8)]
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--demos", default=os.path.join(ROOT, "data", "demos", "018_plum"))
+    ap.add_argument("--demos", nargs="+", default=[os.path.join(ROOT, "data", "demos", "018_plum")])
     ap.add_argument("--out", default=os.path.join(ROOT, "data", "lerobot", "plum"), help="must not exist yet")
     ap.add_argument("--episodes", type=int, default=None, help="default: every demo")
-    ap.add_argument("--task", default="pick up the plum")
+    ap.add_argument("--task", default="pick up an object")
     args = ap.parse_args()
 
-    paths = sorted(glob.glob(os.path.join(args.demos, "demo_?????.npz")))[: args.episodes]
-    if not paths:
-        sys.exit(f"no demos in {args.demos}: run scripts/record_demos.py")
+    paths = []
+    for folder in args.demos:
+        found = sorted(glob.glob(os.path.join(folder, "demo_?????.npz")))
+        if not found:
+            sys.exit(f"no demos in {folder}: run scripts/record_demos.py")
+        paths += found
+    paths = paths[: args.episodes]
     if os.path.exists(args.out):
         sys.exit(f"{args.out} exists: delete it or pass another --out")
 
@@ -45,7 +49,7 @@ def main():
     features = {f"observation.images.{c.name}": image for c in CAMERAS}
     features["observation.state"] = {"dtype": "float32", "shape": (8,), "names": JOINTS + ["finger_width"]}
     features["action"] = {"dtype": "float32", "shape": (8,), "names": JOINTS + ["gripper"]}
-    ds = LeRobotDataset.create(repo_id="local/plum", fps=FPS, features=features, root=args.out,
+    ds = LeRobotDataset.create(repo_id=f"local/{os.path.basename(os.path.normpath(args.out))}", fps=FPS, features=features, root=args.out,
                                use_videos=False, image_writer_threads=4)
     for path in paths:
         with np.load(path) as demo:

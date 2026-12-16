@@ -125,17 +125,21 @@ def load_ycb(root: str = YCB_ROOT) -> tuple[dict, dict]:
     return specs, index
 
 
-CATALOGUE_NAMES = ("primitive", "ycb", "ycb_seen", "ycb_heldout")
+CATALOGUE_NAMES = ("primitive", "ycb", "ycb_seen", "ycb_heldout", "ycb_demo")
+# Too thin for the classical stack to pick (0 of 20), so it cannot demonstrate it.
+NOT_DEMONSTRABLE = ("040_large_marker",)
 
 
 def catalogue(name: str) -> list[ObjectSpec]:
-    """Objects to draw scenes from: "primitive", or "ycb" / "ycb_seen" / "ycb_heldout"."""
+    """Objects to draw scenes from: "primitive", "ycb", "ycb_seen", "ycb_heldout", or
+    "ycb_demo" (the seen ones the classical stack can demonstrate)."""
     if name == "primitive":
         return CATALOGUE
     if name not in CATALOGUE_NAMES:
         raise ValueError(f"unknown object set {name!r}; choose from {CATALOGUE_NAMES}")
     specs, index = load_ycb()
-    names = {"ycb": index["objects"], "ycb_seen": index["seen"], "ycb_heldout": index["held_out"]}[name]
+    names = {"ycb": index["objects"], "ycb_seen": index["seen"], "ycb_heldout": index["held_out"],
+             "ycb_demo": [n for n in index["seen"] if n not in NOT_DEMONSTRABLE]}[name]
     return [specs[n] for n in names]
 
 
