@@ -409,3 +409,19 @@ def test_impedance_pick_succeeds_and_starts_from_the_same_scene(force_stop):
     assert res.outcome == base.outcome == "success"
     assert res.grasp_score == base.grasp_score and not res.stopped_early
     assert res.controller == "impedance" and res.force_stop == force_stop
+
+
+def test_target_query_asks_for_one_object_and_only_counts_that_one():
+    base = dict(n_objects=4, n_cameras=3, target_query=True)
+    r = run_trial(0, TrialConfig(**base))
+    assert r.goal in r.scene_objects.split("+")
+    assert r.query_hit and r.goal_segmented and r.goal_points > 0
+    if r.outcome == "success":
+        assert r.picked == r.goal
+    # The same seed asks for the same object whatever the segmenter.
+    assert run_trial(0, TrialConfig(segmenter="oracle", **base)).goal == r.goal
+
+
+def test_target_query_radius_zero_leaves_no_grasp():
+    r = run_trial(0, TrialConfig(n_objects=4, target_query=True, query_radius=0.0))
+    assert r.outcome == "no_grasp" and r.n_goal_grasps == 0
