@@ -1,0 +1,301 @@
+seed,n_objects,segmenter,goal,retrieved,removed,attempts,first_try,by_blocker_pick,lost,stop_reason
+7000,4,euclidean,012_strawberry,True,2,3,False,False,0,retrieved
+7001,4,euclidean,056_tennis_ball,True,0,1,True,False,0,retrieved
+7002,4,euclidean,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7003,4,euclidean,008_pudding_box,True,0,1,True,False,0,retrieved
+7004,4,euclidean,004_sugar_box,False,0,0,False,False,0,nothing to move
+7005,4,euclidean,004_sugar_box,False,2,2,False,False,0,nothing to move
+7006,4,euclidean,010_potted_meat_can,False,2,2,False,False,0,nothing to move
+7007,4,euclidean,056_tennis_ball,True,0,1,True,False,0,retrieved
+7008,4,euclidean,056_tennis_ball,True,1,2,False,False,0,retrieved
+7009,4,euclidean,014_lemon,True,0,2,False,False,0,retrieved
+7010,4,euclidean,008_pudding_box,False,0,0,False,False,0,nothing to move
+7011,4,euclidean,014_lemon,True,0,1,False,True,0,retrieved
+7012,4,euclidean,009_gelatin_box,False,1,1,False,False,0,nothing to move
+7013,4,euclidean,009_gelatin_box,True,0,1,True,False,0,retrieved
+7014,4,euclidean,004_sugar_box,True,0,1,True,False,0,retrieved
+7015,4,euclidean,018_plum,True,0,1,True,False,0,retrieved
+7016,4,euclidean,016_pear,True,0,1,True,False,0,retrieved
+7017,4,euclidean,056_tennis_ball,True,0,1,True,False,0,retrieved
+7018,4,euclidean,009_gelatin_box,False,1,1,False,False,1,nothing to move
+7019,4,euclidean,061_foam_brick,True,0,1,True,False,0,retrieved
+7020,4,euclidean,018_plum,True,0,1,True,False,0,retrieved
+7021,4,euclidean,012_strawberry,False,0,0,False,False,0,nothing to move
+7022,4,euclidean,005_tomato_soup_can,False,3,3,False,False,0,no_grasp
+7023,4,euclidean,040_large_marker,False,2,2,False,False,0,nothing to move
+7024,4,euclidean,010_potted_meat_can,True,1,2,False,False,0,retrieved
+7025,4,euclidean,009_gelatin_box,False,1,1,False,False,0,nothing to move
+7026,4,euclidean,012_strawberry,False,1,1,False,False,0,nothing to move
+7027,4,euclidean,006_mustard_bottle,False,2,2,False,False,0,nothing to move
+7028,4,euclidean,009_gelatin_box,False,3,3,False,False,0,no_grasp
+7029,4,euclidean,005_tomato_soup_can,False,0,0,False,False,0,nothing to move
+7030,4,euclidean,056_tennis_ball,True,0,1,True,False,0,retrieved
+7031,4,euclidean,009_gelatin_box,False,1,1,False,False,0,nothing to move
+7032,4,euclidean,061_foam_brick,False,0,0,False,False,0,nothing to move
+7033,4,euclidean,011_banana,False,2,2,False,False,0,nothing to move
+7034,4,euclidean,006_mustard_bottle,True,0,1,True,False,0,retrieved
+7035,4,euclidean,061_foam_brick,False,0,0,False,False,0,nothing to move
+7036,4,euclidean,014_lemon,True,2,3,False,False,0,retrieved
+7037,4,euclidean,006_mustard_bottle,False,1,1,False,False,0,nothing to move
+7038,4,euclidean,010_potted_meat_can,False,2,3,False,False,0,nothing to move
+7039,4,euclidean,043_phillips_screwdriver,False,0,0,False,False,0,nothing to move
+7040,4,euclidean,018_plum,False,1,1,False,False,0,nothing to move
+7041,4,euclidean,004_sugar_box,True,0,1,True,False,0,retrieved
+7042,4,euclidean,011_banana,True,2,3,False,True,0,retrieved
+7043,4,euclidean,012_strawberry,True,2,3,False,False,0,retrieved
+7044,4,euclidean,010_potted_meat_can,False,2,2,False,False,0,nothing to move
+7045,4,euclidean,043_phillips_screwdriver,True,0,1,True,False,0,retrieved
+7046,4,euclidean,016_pear,True,0,1,True,False,0,retrieved
+7047,4,euclidean,040_large_marker,False,0,0,False,False,0,nothing to move
+7048,4,euclidean,061_foam_brick,False,0,0,False,False,0,nothing to move
+7049,4,euclidean,010_potted_meat_can,False,2,2,False,False,0,nothing to move
+7000,4,convex,012_strawberry,True,1,2,False,False,0,retrieved
+7001,4,convex,056_tennis_ball,True,0,1,True,False,0,retrieved
+7002,4,convex,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7003,4,convex,008_pudding_box,True,1,2,False,True,0,retrieved
+7004,4,convex,004_sugar_box,False,0,0,False,False,0,nothing to move
+7005,4,convex,004_sugar_box,False,2,2,False,False,0,nothing to move
+7006,4,convex,010_potted_meat_can,False,1,1,False,False,0,nothing to move
+7007,4,convex,056_tennis_ball,True,0,1,True,False,0,retrieved
+7008,4,convex,056_tennis_ball,True,0,1,False,True,0,retrieved
+7009,4,convex,014_lemon,True,0,2,False,False,0,retrieved
+7010,4,convex,008_pudding_box,False,0,0,False,False,0,nothing to move
+7011,4,convex,014_lemon,True,0,1,True,False,0,retrieved
+7012,4,convex,009_gelatin_box,False,0,0,False,False,0,nothing to move
+7013,4,convex,009_gelatin_box,True,0,1,True,False,0,retrieved
+7014,4,convex,004_sugar_box,False,0,0,False,False,0,nothing to move
+7015,4,convex,018_plum,True,0,1,True,False,0,retrieved
+7016,4,convex,016_pear,True,0,1,True,False,0,retrieved
+7017,4,convex,056_tennis_ball,True,0,1,False,True,0,retrieved
+7018,4,convex,009_gelatin_box,False,2,2,False,False,0,nothing to move
+7019,4,convex,061_foam_brick,True,0,1,True,False,0,retrieved
+7020,4,convex,018_plum,False,0,0,False,False,0,nothing to move
+7021,4,convex,012_strawberry,False,0,0,False,False,0,nothing to move
+7022,4,convex,005_tomato_soup_can,False,1,1,False,False,0,nothing to move
+7023,4,convex,040_large_marker,False,3,3,False,False,0,no_grasp
+7024,4,convex,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7025,4,convex,009_gelatin_box,False,1,1,False,False,0,nothing to move
+7026,4,convex,012_strawberry,False,2,2,False,False,0,nothing to move
+7027,4,convex,006_mustard_bottle,True,1,2,False,True,0,retrieved
+7028,4,convex,009_gelatin_box,False,2,2,False,False,0,nothing to move
+7029,4,convex,005_tomato_soup_can,False,0,0,False,False,0,nothing to move
+7030,4,convex,056_tennis_ball,True,0,1,True,False,0,retrieved
+7031,4,convex,009_gelatin_box,False,1,1,False,False,0,nothing to move
+7032,4,convex,061_foam_brick,False,0,0,False,False,0,nothing to move
+7033,4,convex,011_banana,True,2,3,False,True,0,retrieved
+7034,4,convex,006_mustard_bottle,True,0,1,True,False,0,retrieved
+7035,4,convex,061_foam_brick,False,0,0,False,False,0,nothing to move
+7036,4,convex,014_lemon,True,2,3,False,False,0,retrieved
+7037,4,convex,006_mustard_bottle,False,1,1,False,False,0,nothing to move
+7038,4,convex,010_potted_meat_can,False,2,2,False,False,0,nothing to move
+7039,4,convex,043_phillips_screwdriver,False,1,1,False,False,0,nothing to move
+7040,4,convex,018_plum,False,1,1,False,False,0,nothing to move
+7041,4,convex,004_sugar_box,True,0,1,True,False,0,retrieved
+7042,4,convex,011_banana,False,1,1,False,False,0,nothing to move
+7043,4,convex,012_strawberry,False,1,1,False,False,0,nothing to move
+7044,4,convex,010_potted_meat_can,False,2,2,False,False,0,nothing to move
+7045,4,convex,043_phillips_screwdriver,True,0,1,True,False,0,retrieved
+7046,4,convex,016_pear,False,0,0,False,False,0,nothing to move
+7047,4,convex,040_large_marker,False,2,2,False,False,0,nothing to move
+7048,4,convex,061_foam_brick,False,0,0,False,False,0,nothing to move
+7049,4,convex,010_potted_meat_can,False,3,3,False,False,0,no_grasp
+7000,4,oracle,012_strawberry,True,1,2,False,False,0,retrieved
+7001,4,oracle,056_tennis_ball,True,0,1,True,False,0,retrieved
+7002,4,oracle,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7003,4,oracle,008_pudding_box,True,0,1,True,False,0,retrieved
+7004,4,oracle,004_sugar_box,False,0,0,False,False,0,nothing to move
+7005,4,oracle,004_sugar_box,False,1,1,False,False,0,nothing to move
+7006,4,oracle,010_potted_meat_can,False,2,3,False,False,0,nothing to move
+7007,4,oracle,056_tennis_ball,True,0,1,True,False,0,retrieved
+7008,4,oracle,056_tennis_ball,True,0,1,True,False,0,retrieved
+7009,4,oracle,014_lemon,True,0,2,False,False,0,retrieved
+7010,4,oracle,008_pudding_box,False,2,2,False,False,0,nothing to move
+7011,4,oracle,014_lemon,True,0,1,True,False,0,retrieved
+7012,4,oracle,009_gelatin_box,False,1,1,False,False,0,nothing to move
+7013,4,oracle,009_gelatin_box,True,0,1,True,False,0,retrieved
+7014,4,oracle,004_sugar_box,True,0,1,True,False,0,retrieved
+7015,4,oracle,018_plum,True,0,1,True,False,0,retrieved
+7016,4,oracle,016_pear,True,0,1,True,False,0,retrieved
+7017,4,oracle,056_tennis_ball,True,0,1,True,False,0,retrieved
+7018,4,oracle,009_gelatin_box,False,2,2,False,False,0,nothing to move
+7019,4,oracle,061_foam_brick,True,0,1,True,False,0,retrieved
+7020,4,oracle,018_plum,False,1,1,False,False,0,nothing to move
+7021,4,oracle,012_strawberry,True,1,2,False,True,0,retrieved
+7022,4,oracle,005_tomato_soup_can,False,1,1,False,False,0,nothing to move
+7023,4,oracle,040_large_marker,False,2,2,False,False,0,nothing to move
+7024,4,oracle,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7025,4,oracle,009_gelatin_box,False,1,1,False,False,0,nothing to move
+7026,4,oracle,012_strawberry,False,1,1,False,False,0,nothing to move
+7027,4,oracle,006_mustard_bottle,False,2,2,False,False,0,nothing to move
+7028,4,oracle,009_gelatin_box,False,2,2,False,False,0,nothing to move
+7029,4,oracle,005_tomato_soup_can,False,0,0,False,False,0,nothing to move
+7030,4,oracle,056_tennis_ball,True,0,1,True,False,0,retrieved
+7031,4,oracle,009_gelatin_box,False,1,1,False,False,0,nothing to move
+7032,4,oracle,061_foam_brick,False,1,1,False,False,0,nothing to move
+7033,4,oracle,011_banana,True,2,3,False,True,0,retrieved
+7034,4,oracle,006_mustard_bottle,True,0,1,True,False,0,retrieved
+7035,4,oracle,061_foam_brick,False,0,0,False,False,0,nothing to move
+7036,4,oracle,014_lemon,True,1,2,False,False,0,retrieved
+7037,4,oracle,006_mustard_bottle,False,1,1,False,False,0,nothing to move
+7038,4,oracle,010_potted_meat_can,False,2,2,False,False,0,nothing to move
+7039,4,oracle,043_phillips_screwdriver,False,1,1,False,False,0,nothing to move
+7040,4,oracle,018_plum,False,1,1,False,False,0,nothing to move
+7041,4,oracle,004_sugar_box,True,0,1,True,False,0,retrieved
+7042,4,oracle,011_banana,True,2,3,False,False,0,retrieved
+7043,4,oracle,012_strawberry,True,3,4,False,False,0,retrieved
+7044,4,oracle,010_potted_meat_can,False,2,2,False,False,0,nothing to move
+7045,4,oracle,043_phillips_screwdriver,True,0,1,False,True,0,retrieved
+7046,4,oracle,016_pear,True,0,1,True,False,0,retrieved
+7047,4,oracle,040_large_marker,False,2,2,False,False,0,nothing to move
+7048,4,oracle,061_foam_brick,False,0,0,False,False,0,nothing to move
+7049,4,oracle,010_potted_meat_can,False,2,2,False,False,0,nothing to move
+7000,8,euclidean,014_lemon,False,1,1,False,False,0,nothing to move
+7001,8,euclidean,056_tennis_ball,False,2,2,False,False,1,nothing to move
+7002,8,euclidean,010_potted_meat_can,True,1,2,False,False,0,retrieved
+7003,8,euclidean,004_sugar_box,False,4,6,False,False,0,nothing to move
+7004,8,euclidean,040_large_marker,False,3,3,False,False,0,nothing to move
+7005,8,euclidean,009_gelatin_box,False,3,3,False,False,0,nothing to move
+7006,8,euclidean,006_mustard_bottle,False,3,3,False,False,0,nothing to move
+7007,8,euclidean,016_pear,False,1,1,False,False,0,nothing to move
+7008,8,euclidean,018_plum,True,0,1,True,False,0,retrieved
+7009,8,euclidean,018_plum,False,0,0,False,False,0,nothing to move
+7010,8,euclidean,016_pear,True,0,1,True,False,0,retrieved
+7011,8,euclidean,006_mustard_bottle,False,2,2,False,False,0,nothing to move
+7012,8,euclidean,018_plum,True,0,1,True,False,0,retrieved
+7013,8,euclidean,009_gelatin_box,False,4,4,False,False,0,nothing to move
+7014,8,euclidean,009_gelatin_box,False,7,7,False,False,0,no_grasp
+7015,8,euclidean,008_pudding_box,False,6,6,False,False,0,nothing to move
+7016,8,euclidean,056_tennis_ball,True,0,1,False,True,0,retrieved
+7017,8,euclidean,012_strawberry,False,2,3,False,False,0,nothing to move
+7018,8,euclidean,043_phillips_screwdriver,False,0,0,False,False,0,nothing to move
+7019,8,euclidean,018_plum,False,2,3,False,False,0,nothing to move
+7020,8,euclidean,016_pear,False,2,2,False,False,0,nothing to move
+7021,8,euclidean,005_tomato_soup_can,True,0,3,False,False,0,retrieved
+7022,8,euclidean,011_banana,False,6,7,False,False,0,nothing to move
+7023,8,euclidean,018_plum,True,4,5,False,False,0,retrieved
+7024,8,euclidean,004_sugar_box,False,5,6,False,False,0,nothing to move
+7025,8,euclidean,004_sugar_box,False,2,2,False,False,0,nothing to move
+7026,8,euclidean,040_large_marker,False,5,6,False,False,0,nothing to move
+7027,8,euclidean,012_strawberry,False,2,2,False,False,0,nothing to move
+7028,8,euclidean,016_pear,True,0,1,True,False,0,retrieved
+7029,8,euclidean,009_gelatin_box,False,1,1,False,False,0,nothing to move
+7030,8,euclidean,012_strawberry,False,1,1,False,False,0,nothing to move
+7031,8,euclidean,010_potted_meat_can,False,3,3,False,False,0,nothing to move
+7032,8,euclidean,008_pudding_box,False,6,6,False,False,0,nothing to move
+7033,8,euclidean,005_tomato_soup_can,True,1,2,False,False,0,retrieved
+7034,8,euclidean,061_foam_brick,False,2,2,False,False,0,nothing to move
+7035,8,euclidean,043_phillips_screwdriver,False,0,0,False,False,0,nothing to move
+7036,8,euclidean,040_large_marker,False,2,2,False,False,0,nothing to move
+7037,8,euclidean,011_banana,False,4,4,False,False,0,nothing to move
+7038,8,euclidean,040_large_marker,False,6,6,False,False,0,nothing to move
+7039,8,euclidean,061_foam_brick,False,0,1,False,False,0,nothing to move
+7040,8,euclidean,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7041,8,euclidean,010_potted_meat_can,False,0,0,False,False,0,nothing to move
+7042,8,euclidean,056_tennis_ball,False,0,0,False,False,0,nothing to move
+7043,8,euclidean,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7044,8,euclidean,016_pear,False,0,0,False,False,0,nothing to move
+7045,8,euclidean,011_banana,False,0,0,False,False,0,nothing to move
+7046,8,euclidean,014_lemon,True,0,1,True,False,0,retrieved
+7047,8,euclidean,011_banana,True,0,2,False,False,0,retrieved
+7048,8,euclidean,006_mustard_bottle,True,0,1,True,False,0,retrieved
+7049,8,euclidean,061_foam_brick,True,2,3,False,False,0,retrieved
+7000,8,convex,014_lemon,False,0,0,False,False,0,nothing to move
+7001,8,convex,056_tennis_ball,False,0,0,False,False,0,nothing to move
+7002,8,convex,010_potted_meat_can,True,2,3,False,False,0,retrieved
+7003,8,convex,004_sugar_box,False,1,1,False,False,0,nothing to move
+7004,8,convex,040_large_marker,False,3,3,False,False,0,nothing to move
+7005,8,convex,009_gelatin_box,False,2,2,False,False,0,nothing to move
+7006,8,convex,006_mustard_bottle,False,2,2,False,False,0,nothing to move
+7007,8,convex,016_pear,False,0,0,False,False,0,nothing to move
+7008,8,convex,018_plum,True,0,1,True,False,0,retrieved
+7009,8,convex,018_plum,False,1,1,False,False,0,nothing to move
+7010,8,convex,016_pear,True,0,1,True,False,0,retrieved
+7011,8,convex,006_mustard_bottle,False,2,2,False,False,0,nothing to move
+7012,8,convex,018_plum,True,0,1,True,False,0,retrieved
+7013,8,convex,009_gelatin_box,False,1,1,False,False,0,nothing to move
+7014,8,convex,009_gelatin_box,False,7,7,False,False,0,no_grasp
+7015,8,convex,008_pudding_box,False,3,3,False,False,0,nothing to move
+7016,8,convex,056_tennis_ball,False,1,1,False,False,0,nothing to move
+7017,8,convex,012_strawberry,False,1,2,False,False,0,nothing to move
+7018,8,convex,043_phillips_screwdriver,True,1,2,False,True,0,retrieved
+7019,8,convex,018_plum,False,0,0,False,False,0,nothing to move
+7020,8,convex,016_pear,False,2,2,False,False,0,nothing to move
+7021,8,convex,005_tomato_soup_can,True,0,1,True,False,0,retrieved
+7022,8,convex,011_banana,False,1,1,False,False,0,nothing to move
+7023,8,convex,018_plum,False,1,1,False,False,0,nothing to move
+7024,8,convex,004_sugar_box,False,4,4,False,False,0,nothing to move
+7025,8,convex,004_sugar_box,False,1,1,False,False,0,nothing to move
+7026,8,convex,040_large_marker,False,4,4,False,False,0,nothing to move
+7027,8,convex,012_strawberry,False,1,1,False,False,0,nothing to move
+7028,8,convex,016_pear,True,0,1,True,False,0,retrieved
+7029,8,convex,009_gelatin_box,False,1,1,False,False,0,nothing to move
+7030,8,convex,012_strawberry,False,0,0,False,False,0,nothing to move
+7031,8,convex,010_potted_meat_can,False,2,2,False,False,0,nothing to move
+7032,8,convex,008_pudding_box,False,2,2,False,False,0,nothing to move
+7033,8,convex,005_tomato_soup_can,True,4,5,False,True,0,retrieved
+7034,8,convex,061_foam_brick,False,2,2,False,False,0,nothing to move
+7035,8,convex,043_phillips_screwdriver,False,0,0,False,False,0,nothing to move
+7036,8,convex,040_large_marker,False,2,2,False,False,0,nothing to move
+7037,8,convex,011_banana,False,6,6,False,False,0,nothing to move
+7038,8,convex,040_large_marker,False,5,5,False,False,0,nothing to move
+7039,8,convex,061_foam_brick,True,3,5,False,False,0,retrieved
+7040,8,convex,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7041,8,convex,010_potted_meat_can,False,0,0,False,False,0,nothing to move
+7042,8,convex,056_tennis_ball,False,0,0,False,False,0,nothing to move
+7043,8,convex,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7044,8,convex,016_pear,False,0,0,False,False,0,nothing to move
+7045,8,convex,011_banana,False,0,0,False,False,0,nothing to move
+7046,8,convex,014_lemon,True,0,1,True,False,0,retrieved
+7047,8,convex,011_banana,True,0,2,False,True,0,retrieved
+7048,8,convex,006_mustard_bottle,False,0,0,False,False,0,nothing to move
+7049,8,convex,061_foam_brick,True,1,2,False,False,0,retrieved
+7000,8,oracle,014_lemon,False,1,1,False,False,0,nothing to move
+7001,8,oracle,056_tennis_ball,False,2,2,False,False,0,nothing to move
+7002,8,oracle,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7003,8,oracle,004_sugar_box,True,3,4,False,False,0,retrieved
+7004,8,oracle,040_large_marker,False,3,3,False,False,0,nothing to move
+7005,8,oracle,009_gelatin_box,False,5,5,False,False,0,nothing to move
+7006,8,oracle,006_mustard_bottle,False,3,3,False,False,0,nothing to move
+7007,8,oracle,016_pear,True,1,2,False,False,0,retrieved
+7008,8,oracle,018_plum,True,0,1,False,True,0,retrieved
+7009,8,oracle,018_plum,False,1,1,False,False,0,nothing to move
+7010,8,oracle,016_pear,True,0,1,True,False,0,retrieved
+7011,8,oracle,006_mustard_bottle,False,1,1,False,False,0,nothing to move
+7012,8,oracle,018_plum,True,0,1,True,False,0,retrieved
+7013,8,oracle,009_gelatin_box,False,4,4,False,False,0,nothing to move
+7014,8,oracle,009_gelatin_box,False,7,7,False,False,0,no_grasp
+7015,8,oracle,008_pudding_box,False,4,4,False,False,0,nothing to move
+7016,8,oracle,056_tennis_ball,True,2,3,False,False,0,retrieved
+7017,8,oracle,012_strawberry,True,0,2,False,True,0,retrieved
+7018,8,oracle,043_phillips_screwdriver,False,0,0,False,False,0,nothing to move
+7019,8,oracle,018_plum,True,2,3,False,False,0,retrieved
+7020,8,oracle,016_pear,False,2,2,False,False,0,nothing to move
+7021,8,oracle,005_tomato_soup_can,True,0,2,False,False,0,retrieved
+7022,8,oracle,011_banana,False,6,6,False,False,0,nothing to move
+7023,8,oracle,018_plum,True,2,3,False,False,0,retrieved
+7024,8,oracle,004_sugar_box,False,6,6,False,False,0,nothing to move
+7025,8,oracle,004_sugar_box,False,1,1,False,False,0,nothing to move
+7026,8,oracle,040_large_marker,False,4,4,False,False,0,nothing to move
+7027,8,oracle,012_strawberry,False,2,2,False,False,0,nothing to move
+7028,8,oracle,016_pear,True,0,1,True,False,0,retrieved
+7029,8,oracle,009_gelatin_box,True,3,4,False,False,0,retrieved
+7030,8,oracle,012_strawberry,False,4,4,False,False,0,nothing to move
+7031,8,oracle,010_potted_meat_can,False,2,2,False,False,0,nothing to move
+7032,8,oracle,008_pudding_box,False,6,6,False,False,0,nothing to move
+7033,8,oracle,005_tomato_soup_can,True,0,1,False,True,0,retrieved
+7034,8,oracle,061_foam_brick,False,2,2,False,False,0,nothing to move
+7035,8,oracle,043_phillips_screwdriver,False,0,0,False,False,0,nothing to move
+7036,8,oracle,040_large_marker,False,2,2,False,False,0,nothing to move
+7037,8,oracle,011_banana,False,6,6,False,False,0,nothing to move
+7038,8,oracle,040_large_marker,False,6,6,False,False,0,nothing to move
+7039,8,oracle,061_foam_brick,False,3,4,False,False,0,nothing to move
+7040,8,oracle,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7041,8,oracle,010_potted_meat_can,False,0,0,False,False,0,nothing to move
+7042,8,oracle,056_tennis_ball,False,0,0,False,False,0,nothing to move
+7043,8,oracle,010_potted_meat_can,True,0,1,True,False,0,retrieved
+7044,8,oracle,016_pear,True,1,2,False,False,0,retrieved
+7045,8,oracle,011_banana,False,0,0,False,False,0,nothing to move
+7046,8,oracle,014_lemon,True,0,1,True,False,0,retrieved
+7047,8,oracle,011_banana,True,1,2,False,False,0,retrieved
+7048,8,oracle,006_mustard_bottle,True,0,1,True,False,0,retrieved
+7049,8,oracle,061_foam_brick,True,2,3,False,False,0,retrieved

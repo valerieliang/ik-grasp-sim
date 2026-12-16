@@ -425,3 +425,13 @@ def test_target_query_asks_for_one_object_and_only_counts_that_one():
 def test_target_query_radius_zero_leaves_no_grasp():
     r = run_trial(0, TrialConfig(n_objects=4, target_query=True, query_radius=0.0))
     assert r.outcome == "no_grasp" and r.n_goal_grasps == 0
+
+
+def test_retrieve_returns_the_requested_object():
+    from ik_grasp_sim.pick import run_retrieve
+
+    r = run_retrieve(0, TrialConfig(n_objects=4, target_query=True))
+    assert r.retrieved and r.stop_reason == "retrieved"
+    assert r.removed <= 3 and r.attempts >= r.removed + 1
+    # With no removals allowed, nothing is ever moved.
+    assert run_retrieve(0, TrialConfig(n_objects=4, target_query=True), max_removals=0).removed == 0
