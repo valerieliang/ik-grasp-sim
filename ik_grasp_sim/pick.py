@@ -23,6 +23,8 @@ Outcome labels (one per trial):
                     the target > 1.5 cm, before closing, and the pick failed
   slip              the object was never secured or was lost while lifting
   drop              the object was held after lifting but lost during the 1 s hold
+  wrong_object      (target-query picks only) a different object than the requested one
+                    was lifted and held
 """
 
 import time
@@ -45,6 +47,7 @@ LIFT_HEIGHT = 0.12
 SUCCESS_HEIGHT = 0.08
 MAX_GRASPS_TRIED = 25
 PLAN_BUDGET = 40.0  # seconds of collision checking and planning per pick attempt
+BLOCKER_RADIUS = 0.15  # m, blockers this close to the requested location are moved first
 N_ALT_SOLUTIONS = 8  # extra pregrasp postures tried per grasp when collisions are checked
 FORCE_STOP_STEPS = 3  # physics steps over the threshold before the approach stops
 
@@ -69,6 +72,12 @@ class TrialConfig:
     # Preferred closing direction of the hand, degrees from world x (None = no preference).
     # For consistent demonstrations (stretch A); see grasp.prefer_closing.
     closing_yaw: float | None = None
+    # "Pick this object" (see target_query below). False keeps "pick any object".
+    target_query: bool = False
+    query_noise: float = 0.01  # m, sigma of the horizontal error of the requested location
+    # Grasps must be centred within this horizontal distance of the requested location
+    # (None = any grasp on the selected cluster).
+    query_radius: float | None = 0.04
 
 
 @dataclass
@@ -85,6 +94,13 @@ class TrialResult:
     scene_objects: str = ""  # names of the objects in the scene, "+"-joined
     target: str = ""
     picked: str = ""
+    goal: str = ""  # the object asked for (target-query picks)
+    goal_points: int = 0  # cloud points of the goal above the table
+    query_hit: bool = False  # the cluster nearest the requested location belongs mostly to the goal
+    goal_segmented: bool = False  # some cluster has the goal as best match with IoU >= 0.5
+    query_noise: float = 0.0  # config echo for target-query picks
+    query_radius: float = float("nan")  # nan = no radius limit
+    n_goal_grasps: int = 0  # candidate grasps left after choosing the cluster and the radius
     n_clusters: int = 0
     n_objects_segmented: int = 0
     # Segmentation scored against ground truth (see perception.SegmentationScore).
@@ -321,11 +337,32 @@ class Executor:
         self.move([q, q], duration, gripper)
 
 
+def _carry_to_bin(sc: Scene, ex: Executor, q_bin, held: int, phase):
+    """Carry the held object over the virtual bin, release it and return home."""
+    q = sc.data.qpos[sc.arm_qpos_adr].copy()
+    phase("carry to bin")
+    ex.move([q, HOME_Q, q_bin], 2.5, 0.0)
+    phase("release")
+    ex.hold(0.25, FINGER_MAX)
+    _park(sc, held)
+    phase("return home")
+    ex.move([q_bin, HOME_Q], 1.8, FINGER_MAX)
+
+
+def _bin_q(ik: IKSolver, rng) -> np.ndarray:
+    sol = ik.solve(BIN_POS, BIN_ROT, q_seed=HOME_Q, rng=rng, restarts=4)
+    if not sol.success:
+        raise RuntimeError("no IK solution for the bin pose")
+    return sol.q
+
+
 def _new_result(seed: int, cfg: TrialConfig, sc: Scene) -> TrialResult:
     res = TrialResult(seed, cfg.n_objects, cfg.n_cameras, cfg.depth_noise, cfg.pose_noise, "",
                       layout=cfg.layout, segmenter=cfg.segmenter, object_set=cfg.object_set,
                       planner=cfg.planner, controller=cfg.controller, force_stop=cfg.force_stop)
     res.scene_objects = "+".join(o.name for o in sc.objects)
+    res.query_noise = cfg.query_noise
+    res.query_radius = float("nan") if cfg.query_radius is None else cfg.query_radius
     return res
 
 
@@ -377,12 +414,46 @@ def run_trial(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -> T
     sc = make_scene(cfg.n_objects, seed, object_names=cfg.object_names, layout=cfg.layout,
                     object_set=cfg.object_set)
     res = _new_result(seed, cfg, sc)
-    pick_attempt(sc, cfg, rng, hooks, res)
+    goal, query = None, None
+    if cfg.target_query:
+        # Chosen from the seed alone, so every condition is asked for the same object
+        # at the same (noisy) location.
+        qrng = np.random.default_rng(seed + 555)
+        goal = int(qrng.integers(len(sc.objects)))
+        query = sc.obj_pos(goal)[:2] + qrng.normal(0.0, cfg.query_noise, 2)
+    pick_attempt(sc, cfg, rng, hooks, res, goal=goal, query=query)
     return res
 
 
-def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: TrialResult) -> int | None:
+def _goal_stats(sc: Scene, perc, goal: int) -> tuple[int, bool]:
+    """Points of object `goal` above the table, and whether a cluster matches it (IoU >= 0.5)."""
+    g = sc.obj_geom_ids[goal]
+    full = perc.full
+    above = full.points @ perc.plane[:3] + perc.plane[3] > 0.008
+    n_obj = int((full.label[above] == g).sum())
+    best = 0.0
+    for c in perc.clusters:
+        inter = int((c.label == g).sum())
+        if inter:
+            best = max(best, inter / (n_obj + len(c.label) - inter))
+    return n_obj, best >= 0.5
+
+
+def _nearest_cluster(perc, query) -> int:
+    """Index of the cluster with a point closest to `query` (x, y), ignoring height."""
+    d = [np.min(np.linalg.norm(c.points[:, :2] - query, axis=1)) for c in perc.clusters]
+    return int(np.argmin(d))
+
+
+def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: TrialResult,
+                 goal: int | None = None, query=None, near=None) -> int | None:
     """Sense, plan and execute one pick in an existing scene, filling `res`.
+
+    With `goal` (an object index) and `query` (a horizontal location, standing in
+    for a detector or a click), only grasps on the cluster nearest the query are
+    considered, and only the goal counts as a success; lifting another object is
+    "wrong_object". Without a goal, `near` (x, y) tries grasps within
+    BLOCKER_RADIUS of that location first (see run_retrieve).
 
     The arm must be at home with the gripper open. Returns the index of the
     object held after the lift and hold (the outcome is "success"), else None.
@@ -412,6 +483,9 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
     res.n_clusters = len(perc.clusters)
     owners = [_cluster_object(sc, c.label) for c in perc.clusters]
     res.n_objects_segmented = len({o for o in owners if o is not None})
+    if goal is not None:
+        res.goal = sc.objects[goal].name
+        res.goal_points, res.goal_segmented = _goal_stats(sc, perc, goal)
     if not perc.clusters:
         res.outcome = "perception_miss"
         planned(perc, [], None)
@@ -419,6 +493,16 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
 
     t0 = time.perf_counter()
     grasps = sample_grasps(perc, rng)
+    if goal is not None:
+        sel = _nearest_cluster(perc, query)
+        res.query_hit = owners[sel] == goal
+        grasps = [g for g in grasps if g.cluster == sel]
+        if cfg.query_radius is not None:
+            grasps = [g for g in grasps if np.linalg.norm(g.center[:2] - query) <= cfg.query_radius]
+        res.n_goal_grasps = len(grasps)
+    elif near is not None:
+        # Stable sort: score order is kept inside and outside the radius.
+        grasps = sorted(grasps, key=lambda g: np.linalg.norm(g.center[:2] - near) > BLOCKER_RADIUS)
     if cfg.closing_yaw is not None:
         grasps = prefer_closing(grasps, cfg.closing_yaw)
     res.t_grasp = time.perf_counter() - t0
@@ -475,8 +559,8 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
     res.grasp_score = chosen.score
     res.grasp_width = chosen.width
     res.grasp_tilt_deg = float(np.degrees(np.arccos(np.clip(-chosen.rot[2, 2], -1, 1))))
-    tgt = owners[chosen.cluster]
-    res.target = sc.objects[tgt].name if tgt is not None else ""
+    tgt = goal if goal is not None else owners[chosen.cluster]
+    res.target = sc.objects[owners[chosen.cluster]].name if owners[chosen.cluster] is not None else ""
     tgt_start = sc.obj_pos(tgt) if tgt is not None else None
 
     t0 = time.perf_counter()
@@ -532,15 +616,15 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
         res.lift_height = float(sc.obj_pos(tgt)[2] - z0[tgt])
 
     if held_after_hold is not None:
-        res.outcome = "success"
         res.picked = sc.objects[held_after_hold].name
+        res.outcome = "wrong_object" if goal is not None and held_after_hold != goal else "success"
     elif collided[0]:
         res.outcome = "collision"
     elif held_after_lift is not None:
         res.outcome = "drop"
     else:
         res.outcome = "slip"
-    return held_after_hold if res.outcome == "success" else None
+    return held_after_hold if res.outcome in ("success", "wrong_object") else None
 
 
 # ---- Clearing the table: repeat pick, carry to a bin, look again ----------
@@ -604,11 +688,7 @@ def run_clearing(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -
     sc = make_scene(cfg.n_objects, seed, object_names=cfg.object_names, layout=cfg.layout,
                     object_set=cfg.object_set)
     ex = Executor(sc, hooks.on_step, cfg.controller)
-    ik = IKSolver(sc.model)
-    sol = ik.solve(BIN_POS, BIN_ROT, q_seed=HOME_Q, rng=rng, restarts=4)
-    if not sol.success:
-        raise RuntimeError("no IK solution for the bin pose")
-    q_bin = sol.q
+    q_bin = _bin_q(IKSolver(sc.model), rng)
 
     def phase(name):
         if hooks.on_phase:
@@ -632,13 +712,7 @@ def run_clearing(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -
         ex.arm.set_compliant(False)  # stiff again for the free-space motions
         if held is not None:
             fails = 0
-            phase("carry to bin")
-            ex.move([arm_q(), HOME_Q, q_bin], 2.5, 0.0)
-            phase("release")
-            ex.hold(0.25, FINGER_MAX)
-            _park(sc, held)
-            phase("return home")
-            ex.move([q_bin, HOME_Q], 1.8, FINGER_MAX)
+            _carry_to_bin(sc, ex, q_bin, held, phase)
         else:
             fails += 1
             if fails >= MAX_CONSECUTIVE_FAILURES:
@@ -654,6 +728,100 @@ def run_clearing(seed: int, cfg: TrialConfig, hooks: TrialHooks | None = None) -
     out.lost = out.n_objects - out.binned - out.left
     if out.left and out.stop_reason == "cleared":
         out.stop_reason = "attempt limit"
+    return out
+
+
+# ---- Retrieving one object: move blockers until it can be grasped ---------
+
+NOT_MOVED = ("perception_miss", "no_grasp", "no_ik", "planning_failure")  # the arm stayed at home
+
+
+@dataclass
+class RetrieveResult:
+    seed: int
+    n_objects: int
+    segmenter: str
+    goal: str
+    retrieved: bool = False
+    removed: int = 0  # other objects moved to the bin before the goal was retrieved
+    attempts: int = 0  # picks that moved the arm
+    first_try: bool = False  # retrieved by the first goal pick, with nothing moved
+    by_blocker_pick: bool = False  # the goal came up while picking a blocker
+    lost: int = 0  # objects knocked off the table
+    stop_reason: str = ""
+
+
+def run_retrieve(seed: int, cfg: TrialConfig, max_removals: int | None = None,
+                 hooks: TrialHooks | None = None) -> RetrieveResult:
+    """Retrieve one requested object, moving other objects out of the way first if needed.
+
+    Each round looks at the scene and tries to pick the goal (as run_trial with
+    cfg.target_query). If no grasp can be planned for it, the robot picks
+    something else, preferring grasps near the goal, carries it to the virtual
+    bin and looks again. The requested location follows the goal between looks,
+    with the same error, as a detector would re-find it. A blocker pick that
+    happens to lift the goal counts as retrieving it.
+    """
+    hooks = hooks or TrialHooks()
+    rng = np.random.default_rng(seed + 1_000_003)
+    sc = make_scene(cfg.n_objects, seed, object_names=cfg.object_names, layout=cfg.layout,
+                    object_set=cfg.object_set)
+    qrng = np.random.default_rng(seed + 555)  # same goal and error as run_trial
+    goal = int(qrng.integers(len(sc.objects)))
+    offset = qrng.normal(0.0, cfg.query_noise, 2)
+    ex = Executor(sc, hooks.on_step, cfg.controller)
+    q_bin = _bin_q(IKSolver(sc.model), np.random.default_rng(seed))
+    out = RetrieveResult(seed, len(sc.objects), cfg.segmenter, sc.objects[goal].name)
+    limit = len(sc.objects) - 1 if max_removals is None else max_removals
+
+    def phase(name):
+        if hooks.on_phase:
+            hooks.on_phase(name)
+
+    def go_home():
+        phase("return home")
+        ex.move([sc.data.qpos[sc.arm_qpos_adr].copy(), HOME_Q], 2.0, FINGER_MAX)
+
+    fails = 0
+    for _ in range(2 * len(sc.objects) + 2):
+        if goal not in _on_table(sc):
+            out.stop_reason = "goal off the table"
+            break
+        query = sc.obj_pos(goal)[:2] + offset
+        res = _new_result(seed, cfg, sc)
+        held = pick_attempt(sc, cfg, rng, hooks, res, goal=goal, query=query)
+        blocker = res.outcome in NOT_MOVED
+        if blocker:
+            if out.removed >= limit:
+                out.stop_reason = res.outcome
+                break
+            res = _new_result(seed, cfg, sc)
+            held = pick_attempt(sc, cfg, rng, hooks, res, near=query)
+            if res.outcome in NOT_MOVED:
+                out.stop_reason = "nothing to move"
+                break
+        out.attempts += 1
+        ex.arm.set_compliant(False)
+        if held == goal:
+            out.retrieved = True
+            out.by_blocker_pick = blocker
+            out.first_try = out.attempts == 1 and not blocker
+            out.stop_reason = "retrieved"
+            break
+        if held is not None:
+            fails = 0
+            _carry_to_bin(sc, ex, q_bin, held, phase)
+            out.removed += 1
+        else:
+            fails += 1
+            if fails >= MAX_CONSECUTIVE_FAILURES:
+                out.stop_reason = f"{fails} failed picks in a row"
+                break
+            go_home()
+        ex.hold(0.5, FINGER_MAX)
+    else:
+        out.stop_reason = "attempt limit"
+    out.lost = len(sc.objects) - len(sc.removed) - len(_on_table(sc))
     return out
 
 
