@@ -19,6 +19,7 @@ import mujoco
 import numpy as np
 
 from .control import ServoArm
+from .evaluation import REFERENCE
 from .pick import SUCCESS_HEIGHT, Executor, TrialConfig, TrialHooks, TrialResult, run_trial
 from .robot import FINGER_MAX
 from .scene import CAMERAS, Scene, make_scene
@@ -29,6 +30,19 @@ OBS_W, OBS_H = 320, 240
 # Demos close along world -y, so similar scenes get similar wrist angles. The
 # classical side of the comparison uses the same preference.
 DEMO_CLOSING_YAW = -90.0
+
+
+def demo_config(object_name: str | None = None, object_set: str = "ycb", n_objects: int = 1,
+                closing_yaw: float | None = DEMO_CLOSING_YAW) -> TrialConfig:
+    """The scenes and the classical settings shared by demos and their comparison.
+
+    Either `object_name` alone in the scene, or `n_objects` drawn from `object_set`.
+    """
+    if object_name is not None and n_objects != 1:
+        raise ValueError("a named object is alone in its scene")
+    return TrialConfig(n_objects=n_objects, object_names=None if object_name is None else (object_name,),
+                       object_set=object_set, layout="pile", segmenter="convex", closing_yaw=closing_yaw,
+                       **REFERENCE)
 
 
 class Observer:
@@ -91,6 +105,7 @@ def record_demo(seed: int, cfg: TrialConfig) -> tuple[TrialResult, dict | None]:
     demo = {k: np.stack([f[k] for f in frames]) for k in frames[0]}
     demo["action"] = np.array(actions, np.float32)
     demo["seed"] = np.array(seed)
+    demo["objects"] = np.array("+".join(o.name for o in st["sc"].objects))
     demo["grasp_rot"] = st["grasp_rot"]
     demo["grasp_pos"] = st["grasp_pos"]
     return res, demo

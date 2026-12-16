@@ -59,7 +59,7 @@ class TrialConfig:
     depth_noise: bool = True
     pose_noise: float = 0.0  # metres, applied to the executed grasp centre
     object_names: tuple | None = None
-    object_set: str = "primitive"  # "primitive", "ycb", "ycb_seen" or "ycb_heldout"
+    object_set: str = "primitive"  # see scene.catalogue
     layout: str = "spread"  # "spread" or "pile" (see scene.make_scene)
     segmenter: str = "euclidean"  # "euclidean" or "convex" (see perception.perceive)
     # "straight": joint-space straight line from home, no object checking (milestone 1);
