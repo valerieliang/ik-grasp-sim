@@ -149,7 +149,7 @@ def convex_segments(points, normals, radius=0.006, smooth_deg=8.0, convex_tol=0.
     return [g for g in groups if len(g) >= min_size]
 
 
-SEGMENTERS = ("euclidean", "convex")
+SEGMENTERS = ("euclidean", "convex", "oracle")  # "oracle" cuts at ground-truth labels: an upper bound, never a method
 
 
 def perceive(raw: Cloud, rng, voxel=0.004, segmenter: str = "euclidean") -> PerceptionResult:
@@ -170,7 +170,11 @@ def perceive(raw: Cloud, rng, voxel=0.004, segmenter: str = "euclidean") -> Perc
     above = height > 0.008
     idx_above = np.flatnonzero(above)
     clusters = []
-    if segmenter == "convex":
+    if segmenter == "oracle":
+        lab = cloud.label[idx_above]
+        groups = [np.flatnonzero(lab == g) for g in np.unique(lab[lab >= 0])]
+        groups = [g for g in groups if len(g) >= 30]
+    elif segmenter == "convex":
         groups = convex_segments(cloud.points[idx_above], cloud.normals[idx_above])
     else:
         groups = euclidean_clusters(cloud.points[idx_above])
