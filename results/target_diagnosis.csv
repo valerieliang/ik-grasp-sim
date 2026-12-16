@@ -1,0 +1,101 @@
+objects,seed,goal,in_pile,alone_same_pose
+4,7000,012_strawberry,hand collides with cloud,ok
+4,7001,056_tennis_ball,ok,ok
+4,7002,010_potted_meat_can,ok,ok
+4,7003,008_pudding_box,ok,ok
+4,7004,004_sugar_box,no antipodal pair,no antipodal pair
+4,7005,004_sugar_box,no antipodal pair,no antipodal pair
+4,7006,010_potted_meat_can,no antipodal pair,no antipodal pair
+4,7007,056_tennis_ball,ok,ok
+4,7008,056_tennis_ball,ok,ok
+4,7009,014_lemon,ok,ok
+4,7010,008_pudding_box,no antipodal pair,no antipodal pair
+4,7011,014_lemon,ok,ok
+4,7012,009_gelatin_box,hand collides with cloud,hand collides with cloud
+4,7013,009_gelatin_box,ok,ok
+4,7014,004_sugar_box,ok,ok
+4,7015,018_plum,ok,ok
+4,7016,016_pear,ok,ok
+4,7017,056_tennis_ball,ok,ok
+4,7018,009_gelatin_box,hand collides with cloud,hand would hit table
+4,7019,061_foam_brick,ok,ok
+4,7020,018_plum,ok,ok
+4,7021,012_strawberry,hand collides with cloud,ok
+4,7022,005_tomato_soup_can,ok,ok
+4,7023,040_large_marker,hand would hit table,hand would hit table
+4,7024,010_potted_meat_can,ok,ok
+4,7025,009_gelatin_box,hand collides with cloud,hand collides with cloud
+4,7026,012_strawberry,hand would hit table,ok
+4,7027,006_mustard_bottle,no antipodal pair,no antipodal pair
+4,7028,009_gelatin_box,hand collides with cloud,no antipodal pair
+4,7029,005_tomato_soup_can,hand collides with cloud,ok
+4,7030,056_tennis_ball,ok,ok
+4,7031,009_gelatin_box,no antipodal pair,hand collides with cloud
+4,7032,061_foam_brick,hand collides with cloud,hand collides with cloud
+4,7033,011_banana,hand would hit table,ok
+4,7034,006_mustard_bottle,ok,ok
+4,7035,061_foam_brick,hand collides with cloud,ok
+4,7036,014_lemon,ok,ok
+4,7037,006_mustard_bottle,hand would hit table,hand would hit table
+4,7038,010_potted_meat_can,no antipodal pair,no antipodal pair
+4,7039,043_phillips_screwdriver,no antipodal pair,ok
+4,7040,018_plum,ok,ok
+4,7041,004_sugar_box,ok,ok
+4,7042,011_banana,hand collides with cloud,ok
+4,7043,012_strawberry,no antipodal pair,ok
+4,7044,010_potted_meat_can,hand collides with cloud,hand collides with cloud
+4,7045,043_phillips_screwdriver,ok,ok
+4,7046,016_pear,ok,ok
+4,7047,040_large_marker,no antipodal pair,no antipodal pair
+4,7048,061_foam_brick,hand collides with cloud,ok
+4,7049,010_potted_meat_can,hand collides with cloud,hand collides with cloud
+8,7000,014_lemon,hand collides with cloud,ok
+8,7001,056_tennis_ball,hand collides with cloud,ok
+8,7002,010_potted_meat_can,ok,ok
+8,7003,004_sugar_box,no antipodal pair,no antipodal pair
+8,7004,040_large_marker,no antipodal pair,hand would hit table
+8,7005,009_gelatin_box,hand would hit table,hand collides with cloud
+8,7006,006_mustard_bottle,hand collides with cloud,ok
+8,7007,016_pear,hand collides with cloud,ok
+8,7008,018_plum,ok,ok
+8,7009,018_plum,hand collides with cloud,ok
+8,7010,016_pear,ok,ok
+8,7011,006_mustard_bottle,no antipodal pair,no antipodal pair
+8,7012,018_plum,ok,ok
+8,7013,009_gelatin_box,no antipodal pair,hand would hit table
+8,7014,009_gelatin_box,no antipodal pair,hand collides with cloud
+8,7015,008_pudding_box,no antipodal pair,no antipodal pair
+8,7016,056_tennis_ball,no antipodal pair,no antipodal pair
+8,7017,012_strawberry,ok,ok
+8,7018,043_phillips_screwdriver,ok,ok
+8,7019,018_plum,no antipodal pair,ok
+8,7020,016_pear,no antipodal pair,ok
+8,7021,005_tomato_soup_can,ok,ok
+8,7022,011_banana,hand collides with cloud,hand collides with cloud
+8,7023,018_plum,hand would hit table,ok
+8,7024,004_sugar_box,no antipodal pair,no antipodal pair
+8,7025,004_sugar_box,no antipodal pair,no antipodal pair
+8,7026,040_large_marker,ok,ok
+8,7027,012_strawberry,hand collides with cloud,ok
+8,7028,016_pear,ok,ok
+8,7029,009_gelatin_box,no antipodal pair,hand collides with cloud
+8,7030,012_strawberry,hand collides with cloud,ok
+8,7031,010_potted_meat_can,no antipodal pair,ok
+8,7032,008_pudding_box,hand collides with cloud,no antipodal pair
+8,7033,005_tomato_soup_can,hand collides with cloud,ok
+8,7034,061_foam_brick,no antipodal pair,ok
+8,7035,043_phillips_screwdriver,ok,ok
+8,7036,040_large_marker,hand would hit table,hand would hit table
+8,7037,011_banana,no antipodal pair,hand collides with cloud
+8,7038,040_large_marker,no antipodal pair,no antipodal pair
+8,7039,061_foam_brick,no antipodal pair,ok
+8,7040,010_potted_meat_can,ok,ok
+8,7041,010_potted_meat_can,no antipodal pair,no antipodal pair
+8,7042,056_tennis_ball,ok,ok
+8,7043,010_potted_meat_can,ok,ok
+8,7044,016_pear,hand collides with cloud,ok
+8,7045,011_banana,hand collides with cloud,ok
+8,7046,014_lemon,ok,ok
+8,7047,011_banana,ok,ok
+8,7048,006_mustard_bottle,ok,ok
+8,7049,061_foam_brick,no antipodal pair,ok

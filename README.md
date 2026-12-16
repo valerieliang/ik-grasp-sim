@@ -21,6 +21,9 @@ chose.*
 - **Segmentation matters for perception, not for "pick any object".** Convex
   segmentation recovers 83 to 94% of objects in piles where Euclidean
   clustering gets 15 to 35%, yet pick success barely moves.
+- **Retrieving a chosen object is much harder than picking any object**: 16 to
+  34% of requests on the first try. Moving blockers first raises that to 28 to
+  50%; what is left is limited by what the hand can grasp.
 - **Collision checking made planning safer, not more successful.** It turns
   most collisions into refusals; on a partial point cloud its margins also
   reject approaches that would have worked.
@@ -93,14 +96,49 @@ crease between two objects.
 - Euclidean clustering gets 15 to 35% of objects in piles right; convex gets
   83 to 94%, at the cost of some over-split curved objects.
 - **Pick success does not separate the segmenters** (74% against 76% with 4
-  YCB objects), because the task is "pick any object". A "pick this object"
-  task would test segmentation properly and is the natural next experiment.
+  YCB objects), because the task is "pick any object". Asking for one object
+  is below.
 - Real shapes are harder than primitives: 4-object spread scenes succeed 90%
   against 100%, and single YCB objects 70%. The marker (0%), screwdriver
   (15%) and potted meat can (20%) account for most `no_grasp` trials.
 
 Rebuilding the YCB data (not in the repository) takes about 15 minutes:
 `python -I scripts/prepare_ycb.py`. Tables: [docs/RESULTS.md](docs/RESULTS.md).
+
+### Picking a chosen object
+
+Here the robot is asked for one object, identified by a location with a 1 cm
+error (a stand-in for a detector or a click). It considers only grasps on the
+segment nearest that location, within 4 cm of it, and only that object counts.
+If it can plan no pick for it, it may move other objects to the bin and look
+again. YCB piles, 50 runs per cell, seeds and requested objects paired:
+
+| Segmentation | 4 objects: first try | 4 objects: with clearing | 8 objects: first try | 8 objects: with clearing |
+|---|---|---|---|---|
+| Euclidean | 32% | 48% | 16% | 30% |
+| Convex | 26% | 42% | 16% | 28% |
+| Ground truth (upper bound) | 34% | 50% | 16% | 42% |
+
+- **Segmentation is not the bottleneck.** Even ground truth gets only 34% and
+  16% on the first try, and the intervals overlap.
+- **Over half of the missing grasps are the object itself.** With ground-truth
+  segmentation, 61 of 100 requested objects had no candidate grasp. Removing
+  every other object, without moving the requested one, gave 27 of them a
+  grasp; the other 34, mostly flat boxes and the marker, still had none.
+- **Poor segmentation picks the wrong thing.** If any grasp on the selected
+  segment is allowed, Euclidean clustering lifts the wrong object 19 and 22
+  times in 50 (4 and 8 objects), convex 0 and 3 times.
+- **Clearing stalls on ungraspable piles.** 173 of 180 failed runs ended with
+  no pick plannable for anything left. Getting further needs a way to move what
+  cannot be grasped, such as pushing, or better grasps for flat boxes.
+- **Caveats:** the location is horizontal only, so a stacked object can be
+  mistaken for the one below; it is re-read from the simulator on each look; a
+  requested object lifted while clearing counts, though nothing recognises it.
+
+Tables: [results/target.md](results/target.md) and
+[results/retrieve.md](results/retrieve.md). Reproduce with
+`scripts/run_target.py`, `scripts/run_retrieve.py` and
+`scripts/diagnose_target.py` (the missing-grasp counts).
 
 ## 3. Moving: collision-checked motion planning
 
@@ -328,8 +366,8 @@ Scripts: `scripts/record_demos.py` (demos), `scripts/make_lerobot_dataset.py`
 
 ## Not done yet
 
-- A "pick this object" task, which would measure how clutter and segmentation
-  affect picking a given object.
+- Retrieving objects the hand cannot grasp: pushing or other non-grasping
+  moves, and recognising the requested object rather than being told where it is.
 - Grasping flat or thin objects (boxes lying down, the marker): needs a sampler
   that can grasp from the side or slide a finger under, or a different hand.
 - A planner comparison on scenes where the straight path is blocked.
@@ -430,5 +468,6 @@ to `results/`: `run_baseline.py` makes `baseline.*` (milestone 1) and
 `run_clutter.py` makes `clutter.*` and `run_ycb.py` makes `ycb.*` (milestone 2),
 `run_planning.py` makes `planning.*` (milestone 3) and `run_compliance.py`
 makes `compliance.*` (milestone 4) and `run_grid.py` makes `grid.*`
-(milestone 5). `--summarise-only` rebuilds
+(milestone 5). `run_target.py` makes `target.*` and `run_retrieve.py` makes
+`retrieve.*` (picking a chosen object). `--summarise-only` rebuilds
 the tables from the CSV. They use 4 worker processes by default (`--workers`).
