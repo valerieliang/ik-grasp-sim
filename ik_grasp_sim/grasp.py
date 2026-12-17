@@ -133,6 +133,24 @@ def prefer_closing(grasps: list[Grasp], yaw_deg: float, tolerance_deg: float = 1
     return [grasps[i] for i in first] + [g for i, g in enumerate(grasps) if i not in set(first)]
 
 
+def prefer_highest(grasps: list[Grasp], perc: PerceptionResult, limit: int = 12) -> list[Grasp]:
+    """Move grasps on the highest segment to the front.
+
+    The segment is the cluster whose top point is farthest above the table plane.
+    At most `limit` of its grasps come first, in the order given; everything else
+    follows in the order given. The limit leaves tries for other segments when the
+    planner rejects these.
+    """
+    if not perc.clusters:
+        return list(grasps)
+    plane = perc.plane
+    top = [float((c.points @ plane[:3] + plane[3]).max()) for c in perc.clusters]
+    best = int(np.argmax(top))
+    first = [i for i, g in enumerate(grasps) if g.cluster == best][:limit]
+    chosen = set(first)
+    return [grasps[i] for i in first] + [g for i, g in enumerate(grasps) if i not in chosen]
+
+
 def sample_grasps(
     perc: PerceptionResult,
     rng: np.random.Generator,

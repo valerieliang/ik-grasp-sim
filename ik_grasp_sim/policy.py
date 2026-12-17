@@ -32,6 +32,17 @@ class Rollout:
     success_time: float  # s of simulated time when success was reached (nan if never)
 
 
+def failure_reason(r: Rollout) -> str:
+    """Why a rollout failed: "never_touched" (no object between both pads),
+    "not_lifted" (touched, but nothing rose SUCCESS_HEIGHT) or "not_held"
+    (lifted, but not held for HOLD_SECONDS). Empty for a success."""
+    if r.success:
+        return ""
+    if not r.touched:
+        return "never_touched"
+    return "not_lifted" if r.max_lift < SUCCESS_HEIGHT else "not_held"
+
+
 def rollout(seed: int, cfg: TrialConfig, policy, on_step=None) -> Rollout:
     """One scene, MAX_SECONDS of the policy. Success follows the grid's rule."""
     sc = make_scene(cfg.n_objects, seed, object_names=cfg.object_names, layout=cfg.layout,

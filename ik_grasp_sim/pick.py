@@ -36,7 +36,7 @@ import numpy as np
 
 from .camera import Cameras, DepthNoise, backproject
 from .control import contact_force, make_arm
-from .grasp import APPROACH_DIST, Grasp, prefer_closing, sample_grasps
+from .grasp import APPROACH_DIST, Grasp, prefer_closing, prefer_highest, sample_grasps
 from .ik import IKSolver
 from .perception import Cloud, perceive, score_segmentation
 from . import planning
@@ -59,7 +59,7 @@ class TrialConfig:
     depth_noise: bool = True
     pose_noise: float = 0.0  # metres, applied to the executed grasp centre
     object_names: tuple | None = None
-    object_set: str = "primitive"  # "primitive", "ycb", "ycb_seen" or "ycb_heldout"
+    object_set: str = "primitive"  # see scene.catalogue
     layout: str = "spread"  # "spread" or "pile" (see scene.make_scene)
     segmenter: str = "euclidean"  # "euclidean" or "convex" (see perception.perceive)
     # "straight": joint-space straight line from home, no object checking (milestone 1);
@@ -72,6 +72,9 @@ class TrialConfig:
     # Preferred closing direction of the hand, degrees from world x (None = no preference).
     # For consistent demonstrations (stretch A); see grasp.prefer_closing.
     closing_yaw: float | None = None
+    # Try grasps on the highest segment first (demos in clutter, stretch A); see
+    # grasp.prefer_highest. Applied after closing_yaw.
+    prefer_highest: bool = False
     # "Pick this object" (see target_query below). False keeps "pick any object".
     target_query: bool = False
     query_noise: float = 0.01  # m, sigma of the horizontal error of the requested location
@@ -505,6 +508,8 @@ def pick_attempt(sc: Scene, cfg: TrialConfig, rng, hooks: TrialHooks, res: Trial
         grasps = sorted(grasps, key=lambda g: np.linalg.norm(g.center[:2] - near) > BLOCKER_RADIUS)
     if cfg.closing_yaw is not None:
         grasps = prefer_closing(grasps, cfg.closing_yaw)
+    if cfg.prefer_highest:
+        grasps = prefer_highest(grasps, perc)
     res.t_grasp = time.perf_counter() - t0
     res.n_grasps = len(grasps)
     if not grasps:
