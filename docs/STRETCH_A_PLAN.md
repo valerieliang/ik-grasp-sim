@@ -135,6 +135,33 @@ Test the policies from steps 2 and 3, without retraining, on the held-out
 objects. There is no threshold: a low number is a result. The screwdriver and
 potted meat can are also hard for the classical stack, so report per object.
 
+**Result** (final seeds 8000 to 8099, no retraining, 100 scenes each; the
+decision table skipped this step, and it was run afterwards on request):
+
+| Held-out objects, one per scene | ACT (step 2 policy) | classical |
+|---|---|---|
+| 043_phillips_screwdriver | 90 | 26 |
+| 009_gelatin_box | 27 | 16 |
+| 010_potted_meat_can | 35 | 33 |
+| 012_strawberry | 91 | 95 |
+| 056_tennis_ball | 94 | 92 |
+| all five | 337 of 500 (63 to 71%) | 262 of 500 (48 to 57%) |
+
+| Four-object piles of held-out objects | successes | 95% Wilson |
+|---|---|---|
+| ACT (step 3 policy) | 24 of 100 | 17 to 33% |
+| classical stack | 75 of 100 | 66 to 82% |
+
+- With one object per scene, ACT picks unseen objects as well as seen ones: 67%
+  against 60% on the 9 seen types. Most of the gap to the classical stack is
+  the screwdriver, which the classical stack's grasp sampler rarely handles
+  (it found no grasp in 217 of the 500 scenes). Without the
+  screwdriver, ACT has 247 of 400 and the classical stack 236 of 400.
+- In piles ACT is no better on unseen objects than on seen ones (24 against 23
+  of 100), and still far below the classical stack.
+- Both policies were trained on the same 9 object types; the 5 held-out ones
+  were never in a demo.
+
 ### 5. Write up
 
 Add the tables to `results/` and a section to the README: ACT against the
