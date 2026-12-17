@@ -31,8 +31,10 @@ chose.*
   force halves at a 20 mm grasp error.
 - **Most failures happen before the arm moves**, in grasp synthesis: thin or
   flat objects the hand cannot close on, and sides the cameras never saw.
-- **A learned policy can do the easy case.** ACT trained on 50 demos picks a
-  plum 37 to 38 times in 50, against 50 of 50 for the classical stack.
+- **A learned policy matches the classical stack one object at a time and
+  fails in piles.** ACT trained on demos from the classical stack gets 538 of
+  900 picks on nine objects, one per scene, against 499 for the classical
+  stack; in four-object piles it gets 23 of 100 against 81.
 
 ## The pipeline
 
@@ -364,6 +366,98 @@ Scripts: `scripts/record_demos.py` (demos), `scripts/make_lerobot_dataset.py`
 (dataset), `scripts/plot_demo_grasps.py` (yaw check) and
 `scripts/eval_policy.py` (the table above).
 
+### The full comparison: nine objects, then piles
+
+The one-object check passed, so the comparison went on in two stages (plan and
+pre-set thresholds in [docs/STRETCH_A_PLAN.md](docs/STRETCH_A_PLAN.md)). Both
+use the same ACT settings and the same task, picking up any object. Policies
+were chosen on development scenes (seeds 7000 to 7049) and run once on fresh
+final scenes (seeds 8000 to 8099). Every demo comes from a successful classical
+trial. The policy sees RGB only; the classical stack sees depth.
+
+**Nine objects, one per scene.** The seen YCB objects except the marker, which
+the classical stack never picks (0 of 20) and so cannot demonstrate. Each is
+dropped in a random orientation, so the scenes are harder for the classical
+stack than the upright, spread-out ones of milestone 2. 450 demos (50 per
+object), 100,000 steps (2 h 50 min), 100 final scenes per object
+([results/stretch_a_stage2_final.md](results/stretch_a_stage2_final.md)):
+
+| Object | ACT | Classical |
+|---|---|---|
+| 018_plum | 94 | 99 |
+| 014_lemon | 91 | 97 |
+| 011_banana | 86 | 48 |
+| 016_pear | 84 | 71 |
+| 005_tomato_soup_can | 59 | 49 |
+| 061_foam_brick | 57 | 73 |
+| 006_mustard_bottle | 33 | 34 |
+| 008_pudding_box | 19 | 13 |
+| 004_sugar_box | 15 | 15 |
+| **All nine, of 900** | **538 (57 to 63%)** | **499 (52 to 59%)** |
+
+- **The total hides who is better where.** In the 514 scenes where the
+  classical stack planned a grasp it succeeded in 499 (97%), and ACT in 422
+  (82%). In the other 386 the arm never moved (no grasp or no plan), and ACT
+  succeeded in 116 of them.
+- **ACT is not winning by retrying.** 511 of its 538 successes came within 7 s,
+  at a median of 5.8 s.
+- **The fixed closing direction helped only the round objects.** The plum and
+  lemon keep it; for the other seven it barely narrowed the spread of the
+  demos ([results/stretch_a_classical.md](results/stretch_a_classical.md)).
+
+**Four objects in a pile.** Four objects drawn from the same nine and dropped
+together. Which object to pick is the new problem, so the demos try the highest
+segment first (`TrialConfig.prefer_highest`, demo-only, off by default). That
+raised the share of picks on the highest object from 20 to 27 of 44 and cost the
+classical stack one scene in 50. 500 demos (682 trials), 100,000 steps.
+
+| Final scenes (100) | Successes | 95% Wilson interval |
+|---|---|---|
+| Classical stack | 81 | 72 to 87% |
+| ACT, 100,000 steps | 23 | 16 to 32% |
+
+ACT is under the pre-set line (30% of the classical stack's successes) on both
+the development scenes (10 of 50 against 42) and the final ones. Of its 77
+failures, 53 never had an object between both pads, 21 touched one without
+lifting it, and 3 lifted one without holding it. The classical stack succeeded
+in 62 scenes where ACT failed, and ACT in 4 where the classical stack failed.
+These are counts, not causes: more demos, longer training, a wrist camera or a
+policy told which object to pick are untested.
+
+**Objects never in a demo.** The five held-out YCB objects, run once with no
+retraining ([results/stretch_a_heldout_single.md](results/stretch_a_heldout_single.md),
+[results/stretch_a_heldout_pile.md](results/stretch_a_heldout_pile.md)):
+
+| Held-out object, alone, 100 scenes | ACT | Classical |
+|---|---|---|
+| 043_phillips_screwdriver | 90 | 26 |
+| 009_gelatin_box | 27 | 16 |
+| 010_potted_meat_can | 35 | 33 |
+| 012_strawberry | 91 | 95 |
+| 056_tennis_ball | 94 | 92 |
+| **All five, of 500** | **337 (63 to 71%)** | **262 (48 to 57%)** |
+
+- **One object at a time, ACT does as well on unseen objects as on seen ones**
+  (67% against 60%). Most of the gap to the classical stack is the
+  screwdriver; without it the totals are 247 and 236 of 400.
+- **In piles of held-out objects it does no better than on seen ones:** 24 of
+  100 against 75 for the classical stack.
+
+**Caveats.** RGB against depth; the classical stack refuses a scene it cannot
+plan for, while ACT always moves; both policies saw only these nine objects;
+intervals are about 6 points wide at 900 trials and 15 at 100, and a policy was
+trained once per stage, so a different training seed could move a result. The
+nine-object result needs the first caveat most: the classical stack's 55% here
+is a property of these scenes (random orientations), not of the pipeline.
+
+```powershell
+.venv-learn\Scripts\python scripts\eval_policy.py CHECKPOINT --object-set ycb_demo --n-objects 4 --prefer-highest --closing-yaw none --seeds 8000:8100 --classical
+```
+
+`scripts/check_demo_preference.py` and `scripts/check_pick_order.py` make the
+two baseline tables above; `record_demos.py` takes `--object` (several names, one
+folder each) or `--object-set` with `--n-objects`.
+
 ## Not done yet
 
 - Retrieving objects the hand cannot grasp: pushing or other non-grasping
@@ -371,8 +465,8 @@ Scripts: `scripts/record_demos.py` (demos), `scripts/make_lerobot_dataset.py`
 - Grasping flat or thin objects (boxes lying down, the marker): needs a sampler
   that can grasp from the side or slide a finger under, or a different hand.
 - A planner comparison on scenes where the straight path is blocked.
-- The rest of stretch A: the one-object check passed, but the full
-  comparison (more objects, clutter, held-out objects) has not been run.
+- Why ACT fails in piles, and whether more demos, a wrist camera, or telling
+  it which object to pick closes the gap; eight-object piles; diffusion policy.
 
 ## Repository map
 
@@ -383,7 +477,8 @@ Scripts: `scripts/record_demos.py` (demos), `scripts/make_lerobot_dataset.py`
 | [results/](results) | CSV (one row per trial) and Markdown tables for every experiment |
 | [docs/DESIGN.md](docs/DESIGN.md) | What each of milestones 1 to 4 built and found |
 | [docs/RESULTS.md](docs/RESULTS.md) | Detailed tables for milestones 1 and 2 |
-| [docs/STRETCH_A_CHECK.md](docs/STRETCH_A_CHECK.md) | The stretch A plan and its one-object result |
+| [docs/STRETCH_A_CHECK.md](docs/STRETCH_A_CHECK.md) | The stretch A one-object check, its plan and result |
+| [docs/STRETCH_A_PLAN.md](docs/STRETCH_A_PLAN.md) | The full stretch A comparison: nine objects, piles, held-out objects |
 | [docs/PROPOSAL.md](docs/PROPOSAL.md) | The original plan |
 | [docs/media/](docs/media) | Every clip; `scripts/make_readme_gifs.py` records them and checks each still ends the way its caption says |
 
