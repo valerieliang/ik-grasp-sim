@@ -110,15 +110,20 @@ def main():
     ap.add_argument("--n-objects", type=int, default=1, help="objects per scene, with --object-set")
     ap.add_argument("--closing-yaw", type=closing_yaw, default=DEMO_CLOSING_YAW,
                     help="as the demos were recorded, for --classical: degrees or 'none'")
+    ap.add_argument("--prefer-highest", action="store_true",
+                    help="for --classical: grasps on the highest segment first, as the demos were recorded")
     ap.add_argument("--classical", action="store_true", help="also run the classical stack on these seeds")
     ap.add_argument("--out", default=None, help="CSV with one row per trial")
     args = ap.parse_args()
 
     if args.object_set:
-        cfgs = [demo_config(object_set=args.object_set, n_objects=args.n_objects, closing_yaw=args.closing_yaw)]
+        cfgs = [demo_config(object_set=args.object_set, n_objects=args.n_objects, closing_yaw=args.closing_yaw,
+                            prefer_highest=args.prefer_highest)]
     else:
         if args.n_objects != 1:
             ap.error("--n-objects needs --object-set")
+        if args.prefer_highest:
+            ap.error("--prefer-highest needs --object-set")
         cfgs = [demo_config(name, closing_yaw=args.closing_yaw) for name in args.object]
 
     rows = []

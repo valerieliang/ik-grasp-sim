@@ -54,3 +54,20 @@ def test_failure_reason():
     assert reason(touched=True, max_lift=0.02) == "not_lifted"
     assert reason(touched=True, max_lift=0.12) == "not_held"
     assert reason(success=True, touched=True, max_lift=0.12) == ""
+
+
+def test_prefer_highest_puts_the_highest_segment_first():
+    from ik_grasp_sim.grasp import prefer_highest
+    from ik_grasp_sim.perception import Cluster, PerceptionResult
+
+    def cluster(z):
+        pts = np.array([[0.5, 0.0, 0.0], [0.5, 0.0, z]])
+        return Cluster(pts, np.zeros((2, 3)), np.zeros(2, int))
+
+    def grasp(score, cluster_id):
+        return Grasp(np.zeros(3), np.eye(3), 0.04, score, cluster_id, 10)
+
+    perc = PerceptionResult(None, np.array([0.0, 0.0, 1.0, 0.0]), [cluster(0.05), cluster(0.12), cluster(0.08)])
+    grasps = [grasp(0.9, 0), grasp(0.8, 2), grasp(0.7, 1), grasp(0.6, 1), grasp(0.5, 0)]
+    assert [g.score for g in prefer_highest(grasps, perc)] == [0.7, 0.6, 0.9, 0.8, 0.5]
+    assert [g.score for g in prefer_highest(grasps, perc, limit=1)] == [0.7, 0.9, 0.8, 0.6, 0.5]
