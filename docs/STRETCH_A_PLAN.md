@@ -100,6 +100,35 @@ Then record 500 demos, train, and test.
 
 **Check:** ACT passes the threshold below.
 
+**Result: ACT does not carry over to piles.**
+
+- **Highest first** (`scripts/check_pick_order.py`, `results/stretch_a_pick_order.md`):
+  on the development scenes the classical stack picked the highest object in 20
+  of 44 picks, and 27 of 44 with the option. Success went from 43 to 42 of 50, so
+  the 5-point limit held. The highest object is sometimes one the hand cannot
+  grasp, so the demos cannot all follow it.
+- **Demos:** 500 from seeds 20000 upwards (682 trials), no closing preference,
+  10 of 10 replays succeeded.
+- **Training:** the same settings as step 2, 100,000 steps, final loss 0.042
+  (0.038 for step 2).
+
+| Four-object piles | development, 50 | final, 100 |
+|---|---|---|
+| classical stack | 42 | 81 (72 to 87%) |
+| ACT, 30,000 steps | 9 | |
+| ACT, 100,000 steps | 10 | 23 (16 to 32%) |
+
+The ratio is 24% on the development scenes and 28% on the final ones, under the
+30% line, so the decision above says to stop here: the final scenes were run
+once, and step 4 was skipped.
+
+What failed on the final scenes: of ACT's 77 failures, 53 never had an object
+between both pads, 21 touched one without lifting it, and 3 lifted one and did
+not hold it. On the same scenes the classical stack succeeded in 62 where ACT
+failed and ACT in 4 where the classical stack failed. These are counts only; they
+do not say why. Untested ideas: more demos, longer training, a wrist camera, or
+a policy that is told which object to pick.
+
 ### 4. Held-out objects
 
 Test the policies from steps 2 and 3, without retraining, on the held-out

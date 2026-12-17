@@ -33,7 +33,7 @@ DEMO_CLOSING_YAW = -90.0
 
 
 def demo_config(object_name: str | None = None, object_set: str = "ycb", n_objects: int = 1,
-                closing_yaw: float | None = DEMO_CLOSING_YAW) -> TrialConfig:
+                closing_yaw: float | None = DEMO_CLOSING_YAW, prefer_highest: bool = False) -> TrialConfig:
     """The scenes and the classical settings shared by demos and their comparison.
 
     Either `object_name` alone in the scene, or `n_objects` drawn from `object_set`.
@@ -42,7 +42,7 @@ def demo_config(object_name: str | None = None, object_set: str = "ycb", n_objec
         raise ValueError("a named object is alone in its scene")
     return TrialConfig(n_objects=n_objects, object_names=None if object_name is None else (object_name,),
                        object_set=object_set, layout="pile", segmenter="convex", closing_yaw=closing_yaw,
-                       **REFERENCE)
+                       prefer_highest=prefer_highest, **REFERENCE)
 
 
 class Observer:

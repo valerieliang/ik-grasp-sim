@@ -43,6 +43,8 @@ def main():
     ap.add_argument("--n-objects", type=int, default=1, help="objects per scene, with --object-set")
     ap.add_argument("--closing-yaw", type=closing_yaw, default=DEMO_CLOSING_YAW,
                     help="preferred closing direction, degrees, or 'none'")
+    ap.add_argument("--prefer-highest", action="store_true",
+                    help="try grasps on the highest segment first (see grasp.prefer_highest)")
     ap.add_argument("--n", type=int, default=50, help="successful demos wanted per folder")
     ap.add_argument("--replay", type=int, default=10, help="demos to replay afterwards, per folder")
     ap.add_argument("--out", default=None,
@@ -50,11 +52,14 @@ def main():
     args = ap.parse_args()
 
     if args.object_set:
-        runs = [(f"{args.object_set}_{args.n_objects}",
-                 demo_config(object_set=args.object_set, n_objects=args.n_objects, closing_yaw=args.closing_yaw))]
+        runs = [(f"{args.object_set}_{args.n_objects}" + ("_highest" if args.prefer_highest else ""),
+                 demo_config(object_set=args.object_set, n_objects=args.n_objects, closing_yaw=args.closing_yaw,
+                             prefer_highest=args.prefer_highest))]
     else:
         if args.n_objects != 1:
             ap.error("--n-objects needs --object-set")
+        if args.prefer_highest:
+            ap.error("--prefer-highest needs --object-set")
         if args.out and len(args.object) > 1:
             ap.error("--out takes one folder: record one object at a time")
         runs = [(name, demo_config(name, closing_yaw=args.closing_yaw)) for name in args.object]
