@@ -63,6 +63,27 @@ Record 50 demos per object (450 in total), train for 100,000 steps, and test.
 **Check:** replay succeeds on at least 9 of 10 demos, and ACT passes the
 threshold below.
 
+**Result: passed.** The fixed closing direction was kept for the lemon and plum
+only (`results/stretch_a_classical.md`, from
+`scripts/check_demo_preference.py`); all 18 demo sets replayed 10 of 10. On the
+development scenes ACT at 100,000 steps had 261 successes to the classical
+stack's 242 (30,000 steps: 223), so it went to the final scenes:
+
+| Final scenes, 9 objects x 100 | successes | 95% Wilson |
+|---|---|---|
+| ACT, 100,000 steps | 538 of 900 | 57 to 63% |
+| classical stack | 499 of 900 | 52 to 59% |
+
+- The classical stack planned a grasp in 514 scenes and succeeded in 499 of
+  them; ACT succeeded in 422 of the same 514.
+- In the other 386 the arm never moved. ACT succeeded in 116 of those.
+- ACT is not mainly winning by retrying: 511 of its 538 successes came within
+  7 s, at a median of 5.8 s.
+
+Per object: `results/stretch_a_stage2_final.md`. Many of these scenes are much
+harder for the classical stack than the upright, spread-out scenes of
+milestone 2, because each object lands in a random orientation.
+
 ### 3. Four objects in a pile
 
 The new problem is which object to pick. If similar scenes lead to different
