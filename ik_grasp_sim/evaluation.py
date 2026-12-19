@@ -15,6 +15,7 @@ Every cell of a clutter level uses the same scene seeds.
 
 import csv
 import itertools
+import multiprocessing as mp
 import os
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -137,7 +138,9 @@ def run_jobs(job_list, path: str, workers: int, resume: bool = False) -> list[di
     print(f"{len(job_list)} trials, {len(done)} already done, {len(todo)} to run on {workers} workers", flush=True)
 
     write_rows(list(done.values()), path)
-    with ProcessPoolExecutor(max_workers=workers) as pool, open(path, "a", newline="", encoding="utf-8") as f:
+    # spawn, not fork: forking a process that has already created a GL context
+    # (any earlier render) deadlocks on Linux. Windows already spawns.
+    with ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("spawn")) as pool, open(path, "a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS, lineterminator="\n")
         futures = {pool.submit(_job, (seed, cfg)): (block, seed, cfg) for block, seed, cfg in todo}
         for i, fut in enumerate(as_completed(futures)):

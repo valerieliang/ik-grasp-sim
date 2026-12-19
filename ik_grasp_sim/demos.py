@@ -1,4 +1,4 @@
-"""Demonstrations for imitation learning (stretch A, see docs/STRETCH_A_CHECK.md).
+"""Demonstrations for imitation learning (stretch A, see docs/archive/STRETCH_A_CHECK.md).
 
 A demo is one successful trial of the classical stack, sampled at 20 Hz:
 
