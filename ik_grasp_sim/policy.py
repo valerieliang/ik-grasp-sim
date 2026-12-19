@@ -1,4 +1,4 @@
-"""Run a learned policy in the simulator (stretch A, see docs/STRETCH_A_CHECK.md).
+"""Run a learned policy in the simulator (stretch A, see docs/archive/STRETCH_A_CHECK.md).
 
 The policy is any function from an observation (see demos.Observer) to an
 action: 7 joint angles and the gripper command, to be reached 50 ms later.

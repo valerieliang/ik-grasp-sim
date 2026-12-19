@@ -5,3 +5,4 @@ __pycache__/
 clips/
 data/
 .venv-learn/
+*.egg-info/

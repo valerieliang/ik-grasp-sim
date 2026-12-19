@@ -1,9 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "ik-grasp-sim"
 version = "0.1.0"
-description = "RGB-D pick-and-place with a simulated Franka Panda: classical perception, grasping, IK and control"
+description = "Simulated Franka Panda pick-and-place from depth cameras: classical perception, grasping, IK, planning and control in MuJoCo, evaluated over 11,700 trials and compared with a learned ACT policy"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = ["mujoco>=3.2", "numpy>=1.26", "scipy>=1.11", "pillow>=10.1"]
+keywords = ["robotics", "grasping", "mujoco", "motion-planning", "imitation-learning"]
+
+[project.optional-dependencies]
+# test runner
+dev = ["pytest>=8"]
+# OMPL reference planner (no Windows wheel: Linux or WSL)
+ompl = ["ompl"]
+# Stretch A needs Python 3.12 and a CUDA PyTorch: see requirements-learn.txt
+
+[project.urls]
+Homepage = "https://github.com/valerieliang/ik-grasp-sim"
 
 [tool.setuptools]
 packages = ["ik_grasp_sim"]
