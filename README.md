@@ -7,7 +7,7 @@
 A simulated Franka Panda that sees a table of objects through depth cameras
 and picks one up, built from classical parts: depth perception, antipodal grasp
 sampling, damped least-squares IK, collision-checked motion planning and
-torque control, all in MuJoCo. Then it is measured: 11,700 trials across
+torque control, all in MuJoCo. It is then evaluated over 11,700 trials across
 clutter, cameras, sensor noise, grasp error, planner and controller, with
 every failure given a cause. A stretch goal compares the classical stack with
 a learned policy (ACT) trained on its own demonstrations.
@@ -53,10 +53,11 @@ the live viewer. Every option is in [docs/usage.md](docs/usage.md).
   force halves at a 20 mm grasp error.
 - **Most failures happen before the arm moves**, in grasp synthesis: thin or
   flat objects the hand cannot close on, and sides the cameras never saw.
-- **A learned policy matches the classical stack one object at a time and
-  fails in piles.** ACT trained on demos from the classical stack gets 538 of
-  900 picks on nine objects, one per scene, against 499 for the classical
-  stack; in four-object piles it gets 23 of 100 against 81.
+- **A learned policy does as well as the classical stack one object at a time
+  and fails in piles.** ACT trained on demos from the classical stack gets 538
+  of 900 picks on nine objects, one per scene (57 to 63%), against 499 for the
+  classical stack (52 to 59%), though it sees RGB where the classical stack
+  sees depth; in four-object piles it gets 23 of 100 against 81.
 
 ## The pipeline
 
